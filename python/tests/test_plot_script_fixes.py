@@ -16,6 +16,9 @@ Covers:
     chart are all pinned by AST assertions, and per-bar percentage changes are never summed.
   * C21 - ``visual.plot_graphs`` opens the equity CSV read-only.
   * C27 - the absolute drawdown subplot is labeled ``Drawdown``, not a percentage.
+  * C28 - ``plot_correlation_matrix`` renders with ``imshow(..., aspect='auto')`` so the
+    matrix fills its axes box instead of floating right inside it (matplotlib's
+    equal-aspect default shifted the matrix center to ~0.542 of the figure width).
 
 Runs with the standard library only: numpy/pandas/matplotlib are replaced by tiny fakes
 before the module is imported (``plot_graphs`` raises a sentinel from the fake
@@ -384,6 +387,36 @@ def _open_modes(tree):
     return modes
 
 
+def _function_named(tree, name):
+    """The ``def name(...)`` node of a module tree, or ``None``."""
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
+            return node
+    return None
+
+
+def _call_keywords(function_node, attribute):
+    """Keyword arguments (``{name: value node}``) of every ``<x>.<attribute>(...)`` call."""
+    keywords = []
+    for node in ast.walk(function_node):
+        if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                and node.func.attr == attribute):
+            keywords.append({keyword.arg: keyword.value for keyword in node.keywords})
+    return keywords
+
+
+def _literal_keyword(keywords, name):
+    """The literal value of keyword ``name`` (``None`` when absent or not a constant)."""
+    value = keywords.get(name)
+    return value.value if isinstance(value, ast.Constant) else value
+
+
+def _imshow_aspects(function_node):
+    """``aspect=`` literals of every ``imshow`` call in ``function_node`` (``None`` = default)."""
+    return [_literal_keyword(keywords, "aspect")
+            for keywords in _call_keywords(function_node, "imshow")]
+
+
 def test_metric_whitelist_excludes_strategy_parameters():
     """C18: only the documented performance metrics may be compared/plotted as metrics."""
     module = _load("optresults_handler")
@@ -560,6 +593,45 @@ def test_log_return_detection_rejects_a_guard_on_another_series():
         )
         assert not _binding_functions(source), \
             "the guard %r on another series was accepted" % (guarded,)
+
+
+def test_correlation_matrix_stretches_the_matrix():
+    """C28: ``plot_correlation_matrix`` passes ``aspect='auto'`` so the matrix fills its axes.
+
+    matplotlib's ``imshow`` default (``aspect='equal'``) keeps the square matrix floating
+    inside the wide axes box that the colorbar squeezes, pushing the matrix (and the axes
+    center) to the right of the figure instead of centering it.
+    """
+    function = _function_named(_tree(PERFORMANCE), "plot_correlation_matrix")
+    assert function is not None, \
+        "plot_correlation_matrix is missing from %s" % (os.path.basename(PERFORMANCE),)
+    aspects = _imshow_aspects(function)
+    assert aspects, "plot_correlation_matrix never calls imshow"
+    assert "auto" in aspects, (
+        "plot_correlation_matrix calls imshow with aspect=%r; the matrix must stretch to "
+        "fill the axes box (aspect='auto') so it is centered" % (aspects,))
+
+
+def test_aspect_check_rejects_the_default_imshow():
+    """C28 vaccine: no ``aspect`` keyword means matplotlib's equal-aspect default."""
+    source = (
+        "def plot_correlation_matrix(values, ax):\n"
+        "    image = ax.imshow(values, cmap='coolwarm', vmin=-1.0, vmax=1.0)\n"
+    )
+    assert _imshow_aspects(_function_named(ast.parse(source), "plot_correlation_matrix")) \
+        == [None], "an imshow without an aspect keyword must be reported as the default"
+
+
+def test_aspect_check_rejects_a_fixed_aspect():
+    """C28 vaccine: ``aspect='equal'`` (or any non-'auto' value) must not satisfy the check."""
+    for keyword in ("", ", aspect='equal'", ", aspect=1.0"):
+        source = (
+            "def plot_correlation_matrix(values, ax):\n"
+            "    image = ax.imshow(values%s)\n" % (keyword,)
+        )
+        aspects = _imshow_aspects(_function_named(ast.parse(source), "plot_correlation_matrix"))
+        assert "auto" not in aspects, \
+            "imshow(values%s) was accepted as stretched" % (keyword,)
 
 
 def test_drawdown_axis_is_not_labeled_as_percentage():

@@ -136,7 +136,7 @@ def plot_correlation_matrix(strategies):
 
     fig, ax = plt.subplots(figsize=(14, 8))
     fig.canvas.manager.set_window_title("strategy_correlation_matrix")
-    image = ax.imshow(values, cmap="coolwarm", vmin=-1.0, vmax=1.0)
+    image = ax.imshow(values, cmap="coolwarm", vmin=-1.0, vmax=1.0, aspect="auto")
     ax.set_xticks(range(len(labels)))
     ax.set_xticklabels(labels, rotation=45, ha="right", fontsize=9)
     ax.set_yticks(range(len(labels)))
