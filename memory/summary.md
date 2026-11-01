@@ -6,7 +6,9 @@ repo_path: ../FarukonAlgoTradingPlatform/code
 # Farukon — long-term memory summary
 
 ## Current state
-Project Farukon (Rust workspace: `farukon_core` lib, `Farukon_2` bin, `strategy_lib` cdylib; Python tools in `python/` incl. stdlib-runnable `python/tests/`). Version `3.2.0` (minor; single source of truth `VERSION`, mirrored in workspace Cargo.toml).
+Project Farukon (Rust workspace: `farukon_core` lib, `Farukon_2` bin, `strategy_lib` cdylib; Python tools in `python/` incl. stdlib-runnable `python/tests/`). Version `3.3.0` (minor; single source of truth `VERSION`, mirrored in workspace Cargo.toml).
+
+Latest run (2026-11-01, run_id 20261101-85052459, task_type implement, commit 6a0033dd, branch feat/plots-lshade-stall): backlog items 1-2 resolved + LSHADE config feature. Returns plots in `python/plot_portfolio_performance.py` (main + portfolio overlay) and `python/visual.py` now show cumulative LOG returns `np.log(capital/capital.iloc[0])` with a `ratio > 0` NaN guard, axis 'Log Returns'; correlation matrix stretched to figsize (14,8) layout-only (matplotlib, no seaborn — owner decision); LSHADE-RSP early-stop stall patience is configurable via optional `lshade_params.stall_patience` (default 100, backward compatible), `const STALL_PATIENCE` removed, the console message echoes the configured N. Acceptance SUCCESS 6 criteria (5 verify MET + 1 derived); reviewer approve at iteration 3 (2 major test-matcher findings reworked, 15/15 mutants killed); business: real run with stall_patience=5 prints "for 5 consecutive iterations", config without the field runs unchanged; rendered PNGs verified. Regression: 111 Rust tests (75+36, 2 new serde tests) + 6 python suites green, FRESH ledger. matplotlib/pandas/numpy installed to user site-packages (owner-approved; no project venv). Open backlog: 2 (weekday callback capture + implement-the-spec follow-up); 6 closed cumulatively.
 
 Latest run (2026-10-31, run_id 20261031-8498ae36, task_type review, report-only): research + architecture spec for real-time trading and web UI delivered as `materials/DETAILED_ARCH_SPEC.md` (EN, 2094 lines) + RU reading copy. Live relay capture of the TSLab↔QUIK bus on the owner stand (`.code-factory/logs/capture/session2.log`, 78881 lines): JSONL envelope, cp1251, connect sequence, and a NEWER live QuikLua2-style command set; callback channel 34131 carried zero bytes (closed market) — event catalog stays [decompiled]. Acceptance SUCCESS 7/7 verify MET; reviewer: iteration 1 request_changes (8 major/4 minor) → rework → iteration 2 confirmed 11/12, last major fixed post-review. Regression: 109 Rust tests green, FRESH ledger. Open backlog: 4 (2 carried plot items + weekday callback capture + implement-the-spec follow-up at `.code-factory/review/fix-tasks.yaml`). Skill base created: `skill-base/` (5 skills, untracked).
 
@@ -26,7 +28,7 @@ BREAKING v3.0.0: strategy ABI — `create_strategy` takes an emission callback p
 - LSHADE: best individual by `fitness_direction`; 1-based iteration numbering; individual bank cleared by BankClearGuard (from run 2026-09-10, still current).
 
 ## Verification
-- `cargo test --workspace` → 109 passed / 0 failed (baseline of run 20261031-8498ae36); `cargo clippy --workspace` → 0/0; `cargo fmt --check` → exit 0.
+- `cargo test --workspace` → 111 passed / 0 failed (baseline of run 20261101-85052459); `cargo clippy --workspace` → 0/0; `cargo fmt --check` → exit 0.
 - Benchmarks 1m arc 16thr and 2m arc 32thr: checker `.code-factory/scripts_run/bench_check.py {1m|2m}` exit 0 (speedup + metric parity).
 - E1 probe (1 candidate 1m, mimalloc + new ABI): EXIT=0, full run 1169.9 s.
 

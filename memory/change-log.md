@@ -250,3 +250,37 @@ unfinished:
     follow_up: true
 
 closed: []
+
+## 2026-11-01 — Log-returns plots + correlation-matrix layout + configurable LSHADE stall patience (run 20261101-85052459)
+
+title: Returns plots as cumulative log returns, stretched correlation matrix, lshade_params.stall_patience from config
+project: code
+timestamp: 2026-11-01T09:45:00Z
+commit: 6a0033dd
+run_id: 20261101-85052459
+branch: feat/plots-lshade-stall
+task_type: implement
+goal: Close backlog items 1-2 (log-returns Returns plots in plot_portfolio_performance.py + visual.py; stretch/center the correlation matrix) and make the LSHADE-RSP early-stop stall patience configurable from the portfolio JSON (lshade_params.stall_patience, optional, default 100).
+changed_files: python/plot_portfolio_performance.py, python/visual.py, python/tests/test_plot_script_fixes.py, farukon_core/src/settings.rs, farukon_core/src/optimization.rs, Farukon_2/src/main.rs (test literal) [verified: .code-factory/manifest.json + git show 6a0033dd --stat]
+created_files: none tracked; .code-factory/ run artifacts only [verified: git show 6a0033dd --stat]
+results: integration=pass regression=pass business=pass review=approve | run acceptance SUCCESS 6 criteria (5 verify MET + 1 derived), exit 0 [verified: .code-factory/state/acceptance.md]; regression 111 Rust tests (75 farukon_core incl. 2 new serde tests + 36 Farukon_2) + 6 python suites green, clippy 0/0, fmt clean, FRESH ledger [verified: .code-factory/state/evidence.json d91d9624]; business A: real LSHADE run with stall_patience=5 printed "LSHADE-RSP converged: no relative improvement > 0.000001 for 5 consecutive iterations. Stopping early at Evals=108/300" and the config without the field deserialized and ran all 300 evals (backward compat) [verified: .code-factory/logs/bt_stall5.log, bt_default.log]; business B: rendered figures verified — 'Log Returns' axis on main chart and portfolio overlay, correlation matrix stretched 14x8 and centered [verified: .code-factory/logs/plot_fig_*.png]; reviewer: iteration 1 request_changes (1 major: test did not pin the ratio/plot binding) → rework → iteration 2 request_changes (1 major: nested-arithmetic mutant survived) → owner-authorized extra round → iteration 3 approve, 15/15 mutants killed [verified: reviewer subagent verdicts]
+decisions: the "uncommitted half-applied edits" from the task were already absent (clean tree, test green) → implemented from scratch, nothing to revert [verified: git status + test run at baseline]; correlation matrix kept matplotlib-only (figsize 14x8, no seaborn — not installed) per owner decision at plan approval [verified: AskUserQuestion answer]; plot business check rendered to PNGs first and windows shown, per owner choice [verified: AskUserQuestion answer]; matplotlib/pandas/numpy installed to the user site-packages with owner approval (no project venv existed) [verified: AskUserQuestion answer + pip log]; version 3.2.0 -> 3.3.0 minor (new optional backward-compatible config field), matrix suggest --new-field, confirmed by reviewer [verified: version_manager.py output + reviewer reply]
+assumptions: version_manager.py validate's README title/footer and .agents markers are factory-repo-specific checks that never applied to this target repo (they failed identically for v3.2.0); the meaningful invariants (VERSION = Cargo.toml workspace = markers = 3.3.0) hold [verified: version_manager.py sync output + git show dcf7f73d]; model attribution pending at entry time [inferred]
+models_used: main_agent=kimi-code/k3; analyzer=kimi-code/k3.1-pro; coder=deepseek-flash (2 parallel + 2 rework rounds); reviewer=kimi-code/k3.1-pro (3 iterations + version validation); documenter=deepseek-flash
+factory_version: 12.19.1
+
+unfinished:
+  - item: Weekday live capture of the callback channel 34131 (event catalog currently [decompiled])
+    reason: carried — unrelated to this run; needs a weekday market-open capture on the owner stand
+    severity: warning
+    follow_up: true
+  - item: Implement DETAILED_ARCH_SPEC.md per .code-factory/review/fix-tasks.yaml (staged rollout §8.3)
+    reason: carried — unrelated to this run; the owner runs it as a separate implement task when ready
+    severity: info
+    follow_up: true
+
+closed:
+  - item: Returns plot as cumulative LOG returns (np.log(capital / capital.iloc[0]), additive, compounding-free) in python/plot_portfolio_performance.py (main + portfolio overlay) and python/visual.py, with ratio>0 NaN guard and 'Log Returns' axis label
+    evidence: acceptance criterion 1 MET (verify exit 0), test_plot_script_fixes 17/17 green incl. mutant proofs, rendered PNGs .code-factory/logs/plot_fig_0_1.png / plot_fig_1_2.png showing the 'Log Returns' axis, commit 6a0033dd
+  - item: Correlation-matrix plot visual only: stretch and center the figure like the other plots (plot_correlation_matrix in python/plot_portfolio_performance.py)
+    evidence: figsize (8,7) -> (14,8) layout-only diff (data/corr computation untouched, reviewer-confirmed), rendered PNG .code-factory/logs/plot_fig_3_4.png stretched and centered, commit 6a0033dd
