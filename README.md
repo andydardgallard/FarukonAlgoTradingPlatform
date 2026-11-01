@@ -1,5 +1,5 @@
 # 🚀 Farukon Algo Trading Platform
-<!-- code-factory-version: 3.2.0 -->
+<!-- code-factory-version: 3.3.1 -->
 
 **Ultra-Fast, Low-Latency, Event-Driven Algorithmic Trading Engine**
 
@@ -274,6 +274,7 @@ This is the third optimizer available in the platform, alongside Grid Search and
 | `p_best` | float | 0.1 | Fraction of best individuals used for mutation direction | Greediness: higher = faster convergence, higher risk of premature convergence | 0.05–0.3 |
 | `archive_rate` | float | 1.0 | External archive size as fraction of current population | Diversity: archive stores displaced solutions used for mutation diversity | 0.5–1.5 |
 | `memory_size` | int | 5 | Size of historical memory for adaptive F and CR | Adaptation speed: smaller = faster adaptation but noisier | 3–10 |
+| `stall_patience` | int | 100 | Optional. Consecutive iterations without a relative fitness improvement above `1e-6` before the run stops early | Early stop: smaller = shorter runs, higher risk of stopping before a late improvement | 50–500 |
 | `fitness_params` | object | — | Fitness function configuration (same as Genetic) | Target metric and optimization direction (max/min) | Same as GA |
 
 **How to Run:**
@@ -293,7 +294,10 @@ individual's strategy parameters, position-sizer value/additional parameters and
 formatted like the console `BestChromosome` line); the evaluated parameter sets are written to
 `optimization_results.csv` as for the other optimizers. The configured `fitness_direction`
 (`"max"` / `"min"`) is honoured by selection, by the best/worst statistics and by the convergence
-check.
+check. The search stops early when the best fitness has not improved by more than a relative
+`1e-6` for `stall_patience` consecutive iterations (default 100) and prints
+`LSHADE-RSP converged: no relative improvement > 0.000001 for N consecutive iterations ...`;
+leaving `stall_patience` out of the config keeps the default of 100.
 
 > 💡 **Comparison Note:** LSHADE-RSP uses adaptive F/CR parameters (automatically tuned from historical memory) and Linear Population Size Reduction — the population shrinks during optimization, focusing evaluations on the most promising regions. This typically finds equal or better solutions than Genetic Algorithm in fewer evaluations.
 

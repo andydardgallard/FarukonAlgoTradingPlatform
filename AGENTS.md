@@ -1,5 +1,5 @@
-<!-- code-factory-fingerprint: 4dc58b5f0dcf604558d81b4aaaf029d747d33b2ca29d2f6f161be2d8cba3d172 content: 3437c428b7f490000e976a1b2af1eab032a5e856e4e6e3b282cdabfe4b39ea46 -->
-<!-- code-factory-version: 3.2.0 -->
+<!-- code-factory-fingerprint: d074ca001658e3f320a3acc3256c8ee170380616091894af830476563a161d6f content: 0ee9ba51ef3609203a286c5e5092659d22b7dcfd8334ac4fb0db657aa93caa8b -->
+<!-- code-factory-version: 3.3.1 -->
 # Farukon
 
 ## Project Overview
@@ -21,7 +21,7 @@ The repository is a Rust workspace plus Python tooling. There is no CI configura
   `num_cpus`, `anyhow`, `itertools`, `sysinfo`, `futures`, `mimalloc` (global allocator, since v3.0.0).
 - **Python 3.12** tooling for visualization: `pandas`, `numpy`, `matplotlib` (not declared in any
   requirements file; a Windows venv is expected at `python/VM`).
-- **Versioning**: `VERSION` is the single source of truth (currently 3.2.0), mirrored into
+- **Versioning**: `VERSION` is the single source of truth (currently 3.3.1), mirrored into
   `[workspace.package] version` in `Cargo.toml`.
 - **Windows/MSVC build note**: `~/.cargo/config.toml` sets `CXXFLAGS`/`CL` to `-utf-8` — required
   because `libmimalloc-sys` emits absolute non-ASCII `#include` paths that cl.exe cannot read
@@ -94,7 +94,7 @@ block from README after any regeneration.)
 
 ## Key Configuration Files
 
-- `Cargo.toml` (workspace, `[workspace.package] version` = 3.2.0) and per-crate `Cargo.toml`.
+- `Cargo.toml` (workspace, `[workspace.package] version` = 3.3.1) and per-crate `Cargo.toml`.
 - `VERSION` — single source of truth for the version.
 - `portfolios/*.json` — portfolio/optimizer configuration. `exit_results_path` inside each config
   determines the `opt_results/<name>` output directory.
@@ -105,7 +105,7 @@ block from README after any regeneration.)
 
 ```bash
 cargo build --release
-cargo test --workspace           # 109 tests (73 farukon_core + 36 Farukon_2), all green on Windows
+cargo test --workspace           # 111 tests (75 farukon_core + 36 Farukon_2), all green on Windows
 python python/tests/test_optresults_handler.py            # Python regression tests, stdlib only
 python python/tests/test_plot_portfolio_genetic_results.py
 python python/tests/test_ma_cross_memoization.py          # rustc-gated: needs a --release build
@@ -178,6 +178,6 @@ runs that. The committed configs keep the Windows path; nothing is rewritten in 
   16→64). The only remaining startup warning is `global_data_storage_mode: deep`
   (per-candidate dataset clone — prefer `arc`).
 - Every strategy dll must be built against the current `farukon_core` (the allocator-safe ABI
-  introduced in v3.0.0, still current in v3.2.0). The repo's `Strategies/MA_cross.dylib` is
+  introduced in v3.0.0, still current in v3.3.1). The repo's `Strategies/MA_cross.dylib` is
   pre-v3.0.0 and incompatible; `Strategies/rs/MA_cross.rs` is the source of truth and must be
   rebuilt by hand (nothing in the workspace builds it).
