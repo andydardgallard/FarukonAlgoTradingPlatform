@@ -9,8 +9,11 @@ Covers:
   * C19 - ``plot_portfolio_lshade_results`` writes one file per strategy, and the file name
     carries a digest of the original strategy name so sanitized-name collisions cannot
     overwrite each other.
-  * C20 - cumulative returns are compounded (``capital / capital.iloc[0] - 1``), not summed
-    per-bar percentage changes.
+  * C20 - cumulative returns are plotted as LOG returns, exactly
+    ``np.log(ratio.where(ratio > 0))`` with ``ratio = capital / capital.iloc[0]``, so the
+    Returns axis is additive and free of the compounding effect; the exact shape of the log
+    argument, the ratio, its positive-value guard and the plotted Returns series of every
+    chart are all pinned by AST assertions, and per-bar percentage changes are never summed.
   * C21 - ``visual.plot_graphs`` opens the equity CSV read-only.
   * C27 - the absolute drawdown subplot is labeled ``Drawdown``, not a percentage.
 
@@ -211,6 +214,146 @@ def _compounded_returns_expressions(tree):
     return lines
 
 
+def _is_positive_ratio_guard(node):
+    """True for a ``<expression> > 0`` comparison (the guard handed to ``Series.where``)."""
+    return (isinstance(node, ast.Compare)
+            and len(node.ops) == 1 and isinstance(node.ops[0], ast.Gt)
+            and isinstance(node.comparators[0], ast.Constant)
+            and node.comparators[0].value == 0)
+
+
+def _same_expression(left, right):
+    """True when two index expressions address the same thing (``capital`` == ``capital``)."""
+    return ast.dump(left) == ast.dump(right)
+
+
+def _is_ratio_of_first_element(node):
+    """True for ``<series> / <series>.iloc[0]`` - capital normalized by its first value."""
+    if not (isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div)):
+        return False
+    denominator = node.right
+    if not (isinstance(denominator, ast.Subscript)
+            and isinstance(denominator.value, ast.Attribute)
+            and denominator.value.attr == "iloc"
+            and isinstance(denominator.slice, ast.Constant)
+            and denominator.slice.value == 0):
+        return False
+    return _same_expression(node.left, denominator.value.value)
+
+
+def _single_assignments(scope):
+    """``name -> value`` for names assigned exactly once (and to the same value) in ``scope``."""
+    assignments = {}
+    for node in ast.walk(scope):
+        if not isinstance(node, ast.Assign):
+            continue
+        for target in node.targets:
+            if not isinstance(target, ast.Name):
+                continue
+            previous = assignments.get(target.id, node.value)
+            assignments[target.id] = node.value if (
+                previous is not None and _same_expression(previous, node.value)) else None
+    return {name: value for name, value in assignments.items() if value is not None}
+
+
+def _resolve_name(node, aliases):
+    """Resolve a single-assignment alias such as ``ratio = capital / capital.iloc[0]``."""
+    resolved = node
+    for _ in range(4):  # alias chains are shallow by construction
+        if not (isinstance(resolved, ast.Name) and resolved.id in aliases):
+            return resolved
+        resolved = aliases[resolved.id]
+    return resolved
+
+
+def _is_guarded_ratio_log(node, aliases):
+    """True for exactly ``np.log(<ratio>.where(<ratio> > 0))``, ``<ratio> = <series>/<series>.iloc[0]``.
+
+    The log argument must *be* the guarded ``where`` call (no arithmetic wrapper around it),
+    and the guarded receiver and the guard's left operand must resolve to the same
+    first-element ratio expression.
+    """
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "log"
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "np"):
+        return False
+    if len(node.args) != 1 or node.keywords:
+        return False
+    argument = node.args[0]
+    if not (isinstance(argument, ast.Call) and isinstance(argument.func, ast.Attribute)
+            and argument.func.attr == "where" and len(argument.args) == 1
+            and not argument.keywords):
+        return False
+    if not _is_positive_ratio_guard(argument.args[0]):
+        return False
+    ratio = _resolve_name(argument.func.value, aliases)
+    guarded = _resolve_name(argument.args[0].left, aliases)
+    return _is_ratio_of_first_element(ratio) and _same_expression(guarded, ratio)
+
+
+def _plotted_names(tree):
+    """Names a plotting call consumes: ``<ax>.plot(..., <name>)`` and ``overlay=<name>``."""
+    names = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if isinstance(node.func, ast.Attribute) and node.func.attr == "plot":
+            names.update(argument.id for argument in node.args
+                         if isinstance(argument, ast.Name))
+        for keyword in node.keywords:
+            if keyword.arg == "overlay" and isinstance(keyword.value, ast.Name):
+                names.add(keyword.value.id)
+    return names
+
+
+def _reaches_plot(node, parents, plotted):
+    """True when the value of ``node`` is assigned/collected into a name that is plotted."""
+    current = node
+    while True:
+        parent = parents.get(current)
+        if parent is None:
+            return False
+        if isinstance(parent, (ast.Tuple, ast.List, ast.Set, ast.keyword, ast.Starred)):
+            current = parent
+            continue
+        if isinstance(parent, ast.Call):
+            func = parent.func
+            if isinstance(func, ast.Attribute) and func.attr == "plot":
+                return True
+            # ``container.append(...)`` - the container is plotted as the overlay.
+            return (isinstance(func, ast.Attribute) and func.attr == "append"
+                    and isinstance(func.value, ast.Name) and func.value.id in plotted)
+        if isinstance(parent, ast.Assign) and current is parent.value:
+            return any(isinstance(target, ast.Name) and target.id in plotted
+                       for target in parent.targets)
+        return False
+
+
+def _log_return_plots(tree):
+    """``(function name, line)`` for every guarded log-return expression that is plotted.
+
+    A binding requires ``np.log(ratio.where(ratio > 0))`` where ``ratio`` (aliased or
+    inline) is ``<series> / <series>.iloc[0]``, *and* the result to feed a plotted series:
+    ``<ax>.plot(..., series)`` or an overlay container handed to the plotting helper.
+    """
+    parents = {}
+    for parent in ast.walk(tree):
+        for child in ast.iter_child_nodes(parent):
+            parents[child] = parent
+    bindings = []
+    for scope in ast.walk(tree):
+        if not isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        aliases = _single_assignments(scope)
+        plotted = _plotted_names(scope)
+        for node in ast.walk(scope):
+            if (_is_guarded_ratio_log(node, aliases)
+                    and _reaches_plot(node, parents, plotted)):
+                bindings.append((scope.name, node.lineno))
+    return bindings
+
+
 def _pct_change_cumsum_lines(tree):
     """Line numbers of ``<series>.pct_change().cumsum()`` chains (summed, not compounded)."""
     lines = []
@@ -299,15 +442,124 @@ def test_no_write_mode_open_in_visual():
     assert not offenders, "write-mode open() calls found: %r" % (offenders,)
 
 
-def test_returns_are_compounded():
-    """C20: cumulative returns are ``capital / capital.iloc[0] - 1`` in both plot scripts."""
-    for path in (VISUAL, PERFORMANCE):
+def test_returns_are_cumulative_log_returns():
+    """C20: both plot scripts plot ``np.log(ratio.where(ratio > 0))``, ``ratio`` = first-value ratio.
+
+    The log returns of ``capital / capital.iloc[0]`` must feed the plotted series: the main
+    Returns chart (``plot_equity``) and the portfolio overlay (``main``) in
+    ``plot_portfolio_performance``, and the Returns chart of ``visual.plot_graphs``.
+    """
+    for path, expected_functions in ((VISUAL, {"plot_graphs"}),
+                                     (PERFORMANCE, {"plot_equity", "main"})):
+        name = os.path.basename(path)
         tree = _tree(path)
         assert not _pct_change_cumsum_lines(tree), \
-            "%s still sums per-bar returns" % (os.path.basename(path),)
-        assert _compounded_returns_expressions(tree), \
-            "%s has no compounded `capital / capital.iloc[0] - 1` expression" % (
-                os.path.basename(path),)
+            "%s still sums per-bar returns" % (name,)
+        assert not _compounded_returns_expressions(tree), \
+            "%s still plots the compounded `capital / capital.iloc[0] - 1` returns" % (name,)
+        functions = {function for function, _ in _log_return_plots(tree)}
+        missing = sorted(expected_functions - functions)
+        assert not missing, (
+            "%s has no guarded log-returns expression "
+            "`np.log(ratio.where(ratio > 0))` with `ratio = capital / capital.iloc[0]` "
+            "bound to the plotted series in: %s" % (name, ", ".join(missing)))
+
+
+def _binding_functions(source):
+    """Functions whose plotted series carries a guarded log-returns expression."""
+    return {function for function, _ in _log_return_plots(ast.parse(source))}
+
+
+def test_log_return_detection_accepts_the_expected_shape():
+    """C20 control: the aliased, guarded, plotted shape must be recognised."""
+    source = (
+        "import numpy as np\n"
+        "def plot_graphs(ax, capital):\n"
+        "    ratio = capital / capital.iloc[0]\n"
+        "    returns = np.log(ratio.where(ratio > 0))\n"
+        "    ax.plot(returns)\n"
+    )
+    assert _binding_functions(source) == {"plot_graphs"}
+
+
+def test_log_return_detection_accepts_an_overlay_container():
+    """C20 control: collecting the series into a plotted overlay container is a binding too."""
+    source = (
+        "import numpy as np\n"
+        "def main(strategies, ax, plot_equity):\n"
+        "    overlay = []\n"
+        "    for data in strategies:\n"
+        "        ratio = data['capital'] / data['capital'].iloc[0]\n"
+        "        overlay.append((data, np.log(ratio.where(ratio > 0))))\n"
+        "    plot_equity(ax, overlay=overlay)\n"
+    )
+    assert _binding_functions(source) == {"main"}
+
+
+def test_log_return_detection_rejects_wrong_denominator():
+    """C20 mutant: normalizing by anything but the first value must not count."""
+    for denominator in ("capital.iloc[1]", "2", "capital.sum()"):
+        source = (
+            "import numpy as np\n"
+            "def plot_equity(ax, data):\n"
+            "    capital = data['capital']\n"
+            "    returns = np.log((capital / %s).where(capital / %s > 0))\n"
+            "    ax.plot(returns)\n" % (denominator, denominator)
+        )
+        assert not _binding_functions(source), \
+            "the wrong denominator %r was accepted as the log-returns ratio" % (denominator,)
+
+
+def test_log_return_detection_rejects_missing_guard():
+    """C20 mutant: an unguarded ``np.log`` may hit ``log(0)`` and must not satisfy the contract."""
+    source = (
+        "import numpy as np\n"
+        "def plot_equity(ax, capital):\n"
+        "    returns = np.log(capital / capital.iloc[0])\n"
+        "    ax.plot(returns)\n"
+    )
+    assert not _binding_functions(source), "an unguarded np.log() was accepted"
+
+
+def test_log_return_detection_requires_a_plotted_series():
+    """C20 mutant: log returns that never reach the plotted series must not count."""
+    source = (
+        "import numpy as np\n"
+        "def plot_equity(ax, capital):\n"
+        "    ratio = capital / capital.iloc[0]\n"
+        "    unused = np.log(ratio.where(ratio > 0))\n"
+        "    ax.plot(capital)\n"
+    )
+    assert not _binding_functions(source), "an unplotted np.log() was accepted"
+
+
+def test_log_return_detection_rejects_a_wrapped_expression():
+    """C20 mutant: ``np.log`` must take the guarded ratio directly, not an arithmetic wrapper."""
+    for wrapper in ("1 + %s", "%s * -1.0", "%s.abs()"):
+        body = wrapper % "ratio.where(ratio > 0)"
+        source = (
+            "import numpy as np\n"
+            "def plot_equity(ax, capital):\n"
+            "    ratio = capital / capital.iloc[0]\n"
+            "    returns = np.log(%s)\n"
+            "    ax.plot(returns)\n" % (body,)
+        )
+        assert not _binding_functions(source), \
+            "the wrapped expression np.log(%s) was accepted" % (body,)
+
+
+def test_log_return_detection_rejects_a_guard_on_another_series():
+    """C20 mutant: the guard must test the logged receiver, not some other expression."""
+    for guarded in ("other > 0", "capital > 0", "ratio * 2 > 0"):
+        source = (
+            "import numpy as np\n"
+            "def plot_equity(ax, capital, other):\n"
+            "    ratio = capital / capital.iloc[0]\n"
+            "    returns = np.log(ratio.where(%s))\n"
+            "    ax.plot(returns)\n" % (guarded,)
+        )
+        assert not _binding_functions(source), \
+            "the guard %r on another series was accepted" % (guarded,)
 
 
 def test_drawdown_axis_is_not_labeled_as_percentage():
@@ -319,7 +571,10 @@ def test_drawdown_axis_is_not_labeled_as_percentage():
                 os.path.basename(path),)
         assert "Drawdown" in labels, "%s is missing the 'Drawdown' label" % (
             os.path.basename(path),)
-        for expected in ("PnL", "Returns", "Drawdown_pct", "Drawdown"):
+        assert "Returns" not in labels, \
+            "%s still uses the old 'Returns' label instead of 'Log Returns'" % (
+                os.path.basename(path),)
+        for expected in ("PnL", "Log Returns", "Drawdown_pct", "Drawdown"):
             assert expected in labels, "%s is missing the %r label" % (
                 os.path.basename(path), expected)
 

@@ -8,9 +8,13 @@ Usage: python plot_portfolio_performance.py <results_folder>
 For every ``equity_curve_<strategy>.csv`` in the folder (except
 ``equity_curve_portfolio.csv``) one 2x2 figure is opened in the style of
 ``python/visual.py``; an additional 2x2 figure shows the portfolio with every
-strategy's returns overlaid as thin black lines on the top-right subplot.
-One more figure shows the correlation matrix of the strategies' per-bar
-returns (``capital.pct_change()``) aligned by datetime.
+strategy's cumulative log returns overlaid as thin black lines on the top-right
+subplot. Like ``python/visual.py``, the top-right subplot of every figure shows
+cumulative **log** returns, ``np.log(capital / capital.iloc[0])``, and not
+simple percentage returns (bars whose ratio is not positive yield ``NaN`` and
+are left unplotted).
+One more figure (14x8 inches) shows the correlation matrix of the strategies'
+per-bar returns (``capital.pct_change()``) aligned by datetime.
 All figures are shown at the end with a single ``plt.show()`` call; nothing is
 written to disk.
 """
@@ -20,6 +24,7 @@ import os
 import sys
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 
 
@@ -28,18 +33,23 @@ def _to_datetime_index(index):
 
 
 def plot_equity(data, title, overlay=None):
-    """Plot a 2x2 figure (PnL / Returns / Drawdown_pct / Drawdown).
+    """Plot a 2x2 figure (PnL / Log Returns / Drawdown_pct / Drawdown).
 
     ``data`` is the parsed equity CSV (indexed by ``datetime``, columns
     ``capital``, ``drawdown``, ``drawdown_pct``). ``overlay`` is an optional
-    list of ``(x, returns)`` pairs plotted as thin black lines on the
-    top-right (Returns) subplot.
+    list of ``(x, log_returns)`` pairs plotted as thin black lines on the
+    top-right (Log Returns) subplot.
+
+    The top-right subplot shows cumulative log returns,
+    ``np.log(capital / capital.iloc[0])``; a non-positive ratio is masked to
+    ``NaN`` so a non-positive capital never produces ``-inf``.
     """
     x = _to_datetime_index(data.index)
 
     capital = data["capital"]
     pnl = capital - capital.iloc[0]
-    returns = capital / capital.iloc[0] - 1.0
+    ratio = capital / capital.iloc[0]
+    returns = np.log(ratio.where(ratio > 0))
     drawdown_pct = data["drawdown_pct"]
     drawdowns = data["drawdown"]
 
@@ -58,7 +68,7 @@ def plot_equity(data, title, overlay=None):
     ax[0, 0].set_xticklabels([])
 
     ax[0, 1].plot(x, returns, color)
-    ax[0, 1].set_ylabel("Returns", color=color, rotation=-90, labelpad=15)
+    ax[0, 1].set_ylabel("Log Returns", color=color, rotation=-90, labelpad=15)
     ax[0, 1].yaxis.set_label_position("right")
     ax[0, 1].yaxis.tick_right()
     ax[0, 1].tick_params(axis="y", labelcolor=color)
@@ -124,7 +134,7 @@ def plot_correlation_matrix(strategies):
     labels = list(corr.columns)
     values = corr.values
 
-    fig, ax = plt.subplots(figsize=(8, 7))
+    fig, ax = plt.subplots(figsize=(14, 8))
     fig.canvas.manager.set_window_title("strategy_correlation_matrix")
     image = ax.imshow(values, cmap="coolwarm", vmin=-1.0, vmax=1.0)
     ax.set_xticks(range(len(labels)))
@@ -175,11 +185,12 @@ def main():
         plot_equity(data, title)
 
     if has_portfolio:
-        overlay = [
-            (_to_datetime_index(data.index),
-             data["capital"] / data["capital"].iloc[0] - 1.0)
-            for _, data in strategies
-        ]
+        overlay = []
+        for _, data in strategies:
+            # Same cumulative log returns as the main Returns chart.
+            ratio = data["capital"] / data["capital"].iloc[0]
+            overlay.append((_to_datetime_index(data.index),
+                            np.log(ratio.where(ratio > 0))))
         plot_equity(_read_equity(portfolio_path), "equity_curve_portfolio",
                     overlay=overlay)
 

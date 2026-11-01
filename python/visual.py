@@ -11,6 +11,15 @@ def convert_str_toDateTime(string_dateTime: str) -> datetime.datetime:
     return converted_dateTime
 
 def plot_graphs(path: str) -> None:
+    """Plot the 2x2 equity figure of one results folder (PnL / Log Returns /
+    Drawdown_pct / Drawdown).
+
+    Reads ``<path>/equity_series.csv`` (``;``-delimited, indexed by
+    ``datetime``, columns ``capital``, ``drawdown``, ``drawdown_pct``). The
+    top-right subplot shows cumulative log returns,
+    ``np.log(capital / capital.iloc[0])``, with a non-positive ratio masked to
+    ``NaN``. The figure is shown; nothing is written to disk.
+    """
     with open(f'{path}/equity_series.csv', 'r') as fin:
         data_equity = pd.read_csv(fin, sep= ';', header= 0, index_col= "datetime")
 
@@ -19,7 +28,8 @@ def plot_graphs(path: str) -> None:
 
     capital = data_equity["capital"]
     pnl = capital - capital.iloc[0]
-    returns = capital / capital.iloc[0] - 1.0
+    ratio = capital / capital.iloc[0]
+    returns = np.log(ratio.where(ratio > 0))
     drawdown_pct = data_equity["drawdown_pct"].to_list()
     drawdowns = data_equity["drawdown"]
 
@@ -38,7 +48,7 @@ def plot_graphs(path: str) -> None:
     ax[0, 0].set_xticklabels([])
 
     ax[0, 1].plot(x, returns, color)
-    ax[0, 1].set_ylabel('Returns', color= color, rotation= -90, labelpad= 15)
+    ax[0, 1].set_ylabel('Log Returns', color= color, rotation= -90, labelpad= 15)
     ax[0, 1].yaxis.set_label_position("right")
     ax[0, 1].yaxis.tick_right()
     ax[0, 1].tick_params(axis='y', labelcolor=color)

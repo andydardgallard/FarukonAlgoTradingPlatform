@@ -1761,6 +1761,10 @@ pub struct LshadeRspConfig {
     fitness_metric: settings::FitnessValue,
     /// `"max"` or `"min"`; applied to selection, best/worst statistics and early stopping.
     fitness_direction: String,
+    /// Consecutive iterations without a relative fitness improvement above
+    /// `1e-6` tolerated before the run stops early (mirrors
+    /// `lshade_params.stall_patience`, default 100).
+    stall_patience: usize,
 }
 
 impl Default for LshadeRspConfig {
@@ -1779,6 +1783,7 @@ impl LshadeRspConfig {
             memory_size: 5,
             fitness_metric: settings::FitnessValue::default(),
             fitness_direction: String::new(),
+            stall_patience: 100,
         }
     }
 
@@ -1791,6 +1796,7 @@ impl LshadeRspConfig {
             memory_size: lshade_params.memory_size,
             fitness_metric: lshade_params.fitness_params.fitness_value.clone(),
             fitness_direction: lshade_params.fitness_params.fitness_direction.clone(),
+            stall_patience: lshade_params.stall_patience,
         }
     }
 
@@ -2535,6 +2541,7 @@ impl LshadeRspOptimizer {
         self.config.validate(&self.optimization_config)?;
         let pop_size = self.config.population_size;
         let max_evals = self.config.max_evaluations;
+        let stall_patience = self.config.stall_patience;
         let mut stats = Vec::new();
 
         // The DE vector layout is fixed for the whole run.
@@ -2604,10 +2611,12 @@ impl LshadeRspOptimizer {
 
         // Early-stopping (convergence detection) parameters.
         // Stop when the best fitness has not improved by more than a relative
-        // RELATIVE_IMPROVEMENT_EPS for STALL_PATIENCE consecutive iterations.
+        // RELATIVE_IMPROVEMENT_EPS for `stall_patience` consecutive iterations.
+        // `stall_patience` comes from the LSHADE-RSP configuration
+        // (`lshade_params.stall_patience`, serde-defaulted when omitted) and is echoed as the
+        // iteration count in the "LSHADE-RSP converged" console message.
         // Relative threshold scales with the magnitude of the fitness value, so it
         // works across metrics of very different scale (e.g. -2000.0 .. +999.0).
-        const STALL_PATIENCE: usize = 100;
         const RELATIVE_IMPROVEMENT_EPS: f64 = 1e-6;
 
         let mut best_so_far = self.direction_best(&self.fitness_values);
@@ -2745,10 +2754,10 @@ impl LshadeRspOptimizer {
                 break;
             }
 
-            if stall_counter >= STALL_PATIENCE {
+            if stall_counter >= stall_patience {
                 println!(
                     "LSHADE-RSP converged: no relative improvement > {:.6} for {} consecutive iterations. Stopping early at Evals={}/{} (Best={:.5}).",
-                    RELATIVE_IMPROVEMENT_EPS, stall_counter, self.eval_count, max_evals, best,
+                    RELATIVE_IMPROVEMENT_EPS, stall_patience, self.eval_count, max_evals, best,
                 );
                 break;
             }
@@ -2884,6 +2893,7 @@ mod lshade_tests {
                 fitness_direction: "max".to_string(),
                 fitness_value: settings::FitnessValue::TotalReturn,
             },
+            stall_patience: 777,
         };
 
         let config = LshadeRspConfig::from_settings(&lshade_params);
@@ -2894,6 +2904,7 @@ mod lshade_tests {
         assert_eq!(config.archive_rate, 1.2);
         assert_eq!(config.memory_size, 8);
         assert_eq!(*config.get_fitness_direction(), "max");
+        assert_eq!(config.stall_patience, 777);
     }
 
     // ─── Test 2 ────────────────────────────────────────────────────────
@@ -3066,6 +3077,7 @@ mod lshade_tests {
             memory_size: 5,
             fitness_metric: settings::FitnessValue::default(),
             fitness_direction: "max".to_string(),
+            stall_patience: 100,
         });
 
         optimizer.eval_count = 0;
@@ -3108,6 +3120,7 @@ mod lshade_tests {
             memory_size: 5,
             fitness_metric: settings::FitnessValue::default(),
             fitness_direction: "max".to_string(),
+            stall_patience: 100,
         });
 
         optimizer.init_memory();
@@ -3138,6 +3151,7 @@ mod lshade_tests {
                     memory_size: 5,
                     fitness_metric: settings::FitnessValue::default(),
                     fitness_direction: direction.to_string(),
+                    stall_patience: 100,
                 });
 
             optimizer.create_initial_population(3);
@@ -3307,6 +3321,7 @@ mod lshade_tests {
                 memory_size: 5,
                 fitness_metric: settings::FitnessValue::default(),
                 fitness_direction: "max".to_string(),
+                stall_patience: 100,
             });
 
         let evaluate = |params: &ParameterSet| -> f64 {
@@ -3396,6 +3411,7 @@ mod lshade_tests {
                     memory_size: 5,
                     fitness_metric: settings::FitnessValue::default(),
                     fitness_direction: "max".to_string(),
+                    stall_patience: 100,
                 })
         };
         let evaluate = |params: &ParameterSet| -> f64 {
@@ -3458,6 +3474,7 @@ mod lshade_tests {
                     memory_size: 5,
                     fitness_metric: settings::FitnessValue::default(),
                     fitness_direction: direction.to_string(),
+                    stall_patience: 100,
                 });
 
             optimizer.create_initial_population(6);
@@ -3501,6 +3518,7 @@ mod lshade_tests {
                     memory_size: 5,
                     fitness_metric: settings::FitnessValue::default(),
                     fitness_direction: direction.to_string(),
+                    stall_patience: 100,
                 });
 
             optimizer.create_initial_population(3);
@@ -3540,6 +3558,7 @@ mod lshade_tests {
                     memory_size: 5,
                     fitness_metric: settings::FitnessValue::default(),
                     fitness_direction: direction.to_string(),
+                    stall_patience: 100,
                 });
 
             let evaluate = |params: &ParameterSet| -> f64 {
@@ -3656,6 +3675,7 @@ mod lshade_tests {
             memory_size: 5,
             fitness_metric: settings::FitnessValue::default(),
             fitness_direction: "max".to_string(),
+            stall_patience: 100,
         };
         assert!(valid.validate(&opt_config).is_ok());
 
@@ -3813,6 +3833,7 @@ mod lshade_tests {
                 memory_size: 5,
                 fitness_metric: settings::FitnessValue::default(),
                 fitness_direction: "max".to_string(),
+                stall_patience: 100,
             });
 
         let evaluations = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -3872,6 +3893,7 @@ mod lshade_tests {
                     memory_size: 5,
                     fitness_metric: settings::FitnessValue::default(),
                     fitness_direction: "max".to_string(),
+                    stall_patience: 100,
                 });
             let evaluate = |_params: &ParameterSet| -> f64 { 0.0 };
             assert!(

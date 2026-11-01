@@ -204,8 +204,18 @@ pub struct LshadeRspParams {
     pub archive_rate: f64,
     /// Size of historical memory for adaptive F and CR (3-10, default 5).
     pub memory_size: usize,
+    /// Optional. Consecutive iterations without a relative fitness improvement
+    /// above `1e-6` tolerated before the run stops early (default 100). The key
+    /// may be omitted; older configs then keep the default.
+    #[serde(default = "default_stall_patience")]
+    pub stall_patience: usize,
     /// Fitness function parameters (reuse existing FitnessParams).
     pub fitness_params: FitnessParams,
+}
+
+/// Default early-stop stall patience for LSHADE-RSP.
+fn default_stall_patience() -> usize {
+    100
 }
 
 #[derive(serde::Deserialize, serde::Serialize, Debug, Clone)]
@@ -748,6 +758,55 @@ mod tests {
             "fitness_value": "APR/DD_factor"
         }
     }}}"#;
+
+    /// LSHADE-RSP params without `stall_patience`: must stay backward compatible.
+    const LSHADE_PARAMS_JSON: &str = r#"{"LSHADE_RSP": {"lshade_params": {
+        "population_size": 50,
+        "max_evaluations": 5000,
+        "p_best": 0.1,
+        "archive_rate": 1.0,
+        "memory_size": 5,
+        "fitness_params": {
+            "fitness_direction": "max",
+            "fitness_value": "APR/DD_factor"
+        }
+    }}}"#;
+
+    /// LSHADE-RSP params with an explicit `stall_patience`.
+    const LSHADE_PARAMS_WITH_STALL_JSON: &str = r#"{"LSHADE_RSP": {"lshade_params": {
+        "population_size": 50,
+        "max_evaluations": 5000,
+        "p_best": 0.1,
+        "archive_rate": 1.0,
+        "memory_size": 5,
+        "stall_patience": 200,
+        "fitness_params": {
+            "fitness_direction": "max",
+            "fitness_value": "APR/DD_factor"
+        }
+    }}}"#;
+
+    /// Deserializes the `lshade_params` block out of the raw LSHADE-RSP JSON.
+    fn lshade_params(json: &str) -> LshadeRspParams {
+        let optimizer: OptimizerType = serde_json::from_str(json).unwrap();
+        match optimizer {
+            OptimizerType::LshadeRSP { lshade_params } => lshade_params,
+            other => panic!("expected LSHADE_RSP optimizer, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn lshade_stall_patience_defaults_to_100() {
+        assert_eq!(lshade_params(LSHADE_PARAMS_JSON).stall_patience, 100);
+    }
+
+    #[test]
+    fn lshade_stall_patience_is_configurable() {
+        assert_eq!(
+            lshade_params(LSHADE_PARAMS_WITH_STALL_JSON).stall_patience,
+            200
+        );
+    }
 
     #[test]
     fn portfolio_mode_allows_grid_search() {

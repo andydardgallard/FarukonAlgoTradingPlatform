@@ -296,6 +296,7 @@ mod tests {
             p_best: 0.1,
             archive_rate: 1.0,
             memory_size: 5,
+            stall_patience: 100,
             fitness_params: fitness_params(),
         }
     }
