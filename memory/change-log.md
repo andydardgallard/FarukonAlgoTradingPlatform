@@ -185,3 +185,68 @@ unfinished:
 closed:
   - item: Close the 40 review findings via the generated follow-up task .code-factory/review/fix-tasks.yaml (30 critical incl. the u64/f64 volume contract break, destructive output-dir wipe, swallowed conversion errors, PnL accounting on partial exits/multi-fills)
     evidence: acceptance SUCCESS 5/5 verify MET (.code-factory/state/acceptance.md exit 0), reviewer approve at iteration 2 (.code-factory/logs/code-review.md), all 40 findings confirmed fixed with regressions (per-finding coverage table in the iteration-1 review and the iteration-2 confirmation), business parity MATCH on regenerated RTS data (.code-factory/logs/business-test.md §8)
+
+## 2026-10-27 — Owner backlog notes (no run, task intake)
+
+title: Owner backlog notes (no run, task intake)
+project: code
+timestamp: 2026-10-27T00:00:00Z
+branch: main
+commit: 0cddee46
+task_type: review
+goal: Park two owner-requested tasks in the backlog without a factory run.
+changed_files: none
+created_files: none
+results: integration=not-run regression=not-run business=not-run review=not-run — not a factory run, no verification executed
+decisions: the log-returns plot change was discussed and STARTED but left uncommitted per the owner's stop
+assumptions: structural keys added retroactively by run 20261031-8498ae36 to satisfy the journal format gate; the entry's factual content is unchanged
+models_used: none (not a run)
+note: not a factory run — two owner-requested tasks parked in the backlog; the log-returns plot change was discussed and STARTED but left uncommitted per the owner's stop.
+
+unfinished:
+  - item: Returns plot as cumulative LOG returns (np.log(capital / capital.iloc[0]), additive, compounding-free) in python/plot_portfolio_performance.py (main + portfolio overlay) and python/visual.py, with ratio>0 NaN guard and 'Log Returns' axis label
+    reason: owner wants the Returns scale cleaned of the compounding effect; the compounded formula from run 20261026-3f117829 is correct but not what the owner wants to see; UNCOMMITTED half-applied edits sit in the working tree (python/plot_portfolio_performance.py, python/visual.py, python/tests/test_plot_script_fixes.py — test file currently failing) — either finish or revert them
+    severity: warning
+    follow_up: true
+  - item: Correlation-matrix plot visual only: stretch and center the figure like the other plots (plot_correlation_matrix in python/plot_portfolio_performance.py)
+    reason: owner dislikes the current correlation-matrix rendering — layout/geometry only, numbers unchanged
+    severity: info
+    follow_up: true
+
+## 2026-10-31 — Research + spec: real-time trading & web UI architecture (run 20261031-8498ae36)
+
+title: Research TSLab/QUIK architecture and deliver DETAILED_ARCH_SPEC.md for real-time trading + web UI
+project: code
+timestamp: 2026-10-31T22:45:00Z
+commit: 0cddee46 (unchanged — report-only run, no commit)
+run_id: 20261031-8498ae36
+branch: main
+task_type: review
+goal: Research TSLab/QUIK architecture + the failed v3.0.0_tmp attempt and deliver materials/DETAILED_ARCH_SPEC.md (EN + RU reading copy) specifying real-time trading (connectors, scripts, agents, portfolios, schedule manager) and web interfaces for Farukon v3.2.0.
+changed_files: none tracked (report-only) [verified: git status — only pre-existing owner modification of memory/change-log.md; materials/ and skill-base/ are untracked by design]
+created_files: materials/DETAILED_ARCH_SPEC.md (2094 lines EN) + DETAILED_ARCH_SPEC.ru.md (RU reading copy); skill-base/ with 5 skills (tslab_core_source, tslab_api_source, quik_api_source, tslab_user_behavior_trace, historical_artifacts_v3); .code-factory/ run artifacts incl. logs/capture/session2.log (78881 lines) [verified: .code-factory/manifest not needed — no code edits; ls of the paths]
+results: integration=not-run regression=pass business=pass review=request_changes | run acceptance SUCCESS 7/7 verify MET, exit 0 [verified: .code-factory/state/acceptance.md]; LIVE CAPTURE of the TSLab<->QUIK bus on the owner stand via a Python relay: full connect sequence, JSONL envelope {id,cmd,t,data}, cp1251 raw non-ASCII, locale split param_image/comma vs param_value/dot, steady-state getParamEx2Bulk polling, and a NEWER live command set (getPortfolioInfoEx, IsUcpClient, GetClientCodeByTrdAcc, getParamEx2Bulk, custom_*, get_orders) proving the stand runs QuikLua2-style bridge, newer than the decompiled QuikSharp1 [verified: .code-factory/logs/capture-analysis.md + session2.log]; callback channel 34131 established but carried ZERO bytes (closed market, Saturday) — event catalog stays [decompiled], honestly marked [verified: capture-analysis.md §Callback channel]; reviewer iteration 1 request_changes (8 major/4 minor) → rework fixed all 12 → iteration 2 confirmed 11/12, 1 major (circular run_id) fixed post-review by main agent [verified: .code-factory/logs/code-review.md]; follow-up task .code-factory/review/fix-tasks.yaml generated (2 major: weekday callback capture, implement-the-spec; 2 minor) [verified: review_followup_task.py exit 0]
+decisions: deliverable placed in materials/ per the task although materials is gitignored — the doc is the run's report deliverable, not product code [verified: task.yaml description + criterion 1]; English primary + Russian reading copy per owner clarification [verified: AskUserQuestion answer]; capture via zero-install Python TCP relay (34140→34130, 34141→34131) chosen over Wireshark by the owner [verified: AskUserQuestion answer]; document sections written by 3 parallel coder subagents from 4 analyzer digests + capture analysis, assembled by main agent [verified: .code-factory/draft/part-*.md]; verifier commands run with a "cd materials &&" prefix because the task's verify paths are relative to materials/ [verified: .code-factory/state/criteria.json]
+assumptions: relay-based capture is representative of the direct connection (envelope/framing cannot be affected by a byte-forwarding proxy; only timing can) [inferred]; the callback-channel silence is market-closure, not a relay artifact — a weekday capture is the open follow-up [inferred: capture-analysis.md]; model attribution DEGRADED (no CLI session wire for this cwd) recorded as models_warning [verified: model_attribution.py output]
+models_used: main_agent=kimi-code/k3; analyzer=kimi-code/k3.1-pro (4); skill_manager=kimi-code/k3 (5); coder=deepseek-flash (3 writers + 1 rework + 1 translator); reviewer=kimi-code/k3.1-pro (2 iterations)
+factory_version: 12.19.1
+
+unfinished:
+  - item: Returns plot as cumulative LOG returns (np.log(capital / capital.iloc[0]), additive, compounding-free) in python/plot_portfolio_performance.py (main + portfolio overlay) and python/visual.py, with ratio>0 NaN guard and 'Log Returns' axis label
+    reason: carried — unrelated to this run; the uncommitted half-applied edits still sit in the working tree, owner decides finish-or-revert
+    severity: warning
+    follow_up: true
+  - item: Correlation-matrix plot visual only: stretch and center the figure like the other plots (plot_correlation_matrix in python/plot_portfolio_performance.py)
+    reason: carried — unrelated to this run
+    severity: info
+    follow_up: true
+  - item: Weekday live capture of the callback channel 34131 (event catalog currently [decompiled])
+    reason: 2026-10-31 capture ran on a closed market; zero callback bytes observed
+    severity: warning
+    follow_up: true
+  - item: Implement DETAILED_ARCH_SPEC.md per .code-factory/review/fix-tasks.yaml (staged rollout §8.3)
+    reason: this run's boundary was research+spec only; implementation is the follow-up task the owner runs when ready
+    severity: info
+    follow_up: true
+
+closed: []
