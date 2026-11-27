@@ -1,8 +1,11 @@
-<!-- code-factory-fingerprint: d074ca001658e3f320a3acc3256c8ee170380616091894af830476563a161d6f content: 0ee9ba51ef3609203a286c5e5092659d22b7dcfd8334ac4fb0db657aa93caa8b -->
-<!-- code-factory-version: 3.3.1 -->
+<!-- code-factory-version: 3.4.0 -->
 # Farukon
 
 ## Project Overview
+
+All factory artifacts and relative paths in this file are rooted at the resolved repository root
+`C:/Users/AndyDar/Desktop/Code/ai-factory/farukon_v3.1.0`; `.code-factory/` lives there. The
+project's long-term `memory/` is the documented deployment-root exception.
 
 Farukon is a trading-strategy optimizer. It runs several optimization algorithms (Grid Search,
 Genetic Algorithm, and LSHADE-RSP) over strategy parameters, backtests each candidate against
@@ -15,13 +18,14 @@ The repository is a Rust workspace plus Python tooling. There is no CI configura
 ## Technology Stack
 
 - **Rust** (edition 2024, cargo/rustc 1.97), Cargo workspace, resolver 3.
-- Crates: `farukon_core` (library), `Farukon_2` (binary), `strategy_lib` (cdylib).
+- Crates: `farukon_core` (library), `Farukon_2` (binary), `strategy_lib` (cdylib),
+  `farukon_mcp` (binary — the project-local MCP server, see "MCP Server" below).
 - Key Rust dependencies: `rayon` (parallel evaluation), `rand`/`rand_distr`, `serde`/`serde_json`,
   `csv`, `clap`, `chrono`, `wide` (SIMD), `memmap2`, `flatbuffers`, `bincode`, `libloading`,
   `num_cpus`, `anyhow`, `itertools`, `sysinfo`, `futures`, `mimalloc` (global allocator, since v3.0.0).
 - **Python 3.12** tooling for visualization: `pandas`, `numpy`, `matplotlib` (not declared in any
   requirements file; a Windows venv is expected at `python/VM`).
-- **Versioning**: `VERSION` is the single source of truth (currently 3.3.1), mirrored into
+- **Versioning**: `VERSION` is the single source of truth (currently 3.4.0), mirrored into
   `[workspace.package] version` in `Cargo.toml`.
 - **Windows/MSVC build note**: `~/.cargo/config.toml` sets `CXXFLAGS`/`CL` to `-utf-8` — required
   because `libmimalloc-sys` emits absolute non-ASCII `#include` paths that cl.exe cannot read
@@ -82,6 +86,11 @@ block from README after any regeneration.)
 - `Farukon_2/src/` — binary and orchestration (`main.rs`, `cli.rs`, `optimizers.rs`, `backtest.rs`,
   `portfolio.rs`, `execution.rs`, `strategy_loader.rs`, `data_engine/`).
 - `strategy_lib/src/` — cdylib sample strategy.
+- `farukon_mcp/src/` — the project-local MCP server (`main.rs` stdio loop, `jsonrpc.rs` framing
+  and typed errors, `tools.rs` the seven tools, `process.rs` bounded spawn-owned children and
+  redaction), with its integration tests under `farukon_mcp/tests/`.
+- `.kimi-code/` — MCP registration: `farukon-mcp-launcher.js` (committed launcher),
+  `mcp.example.json` (committed template) and `mcp.json` (machine-local, gitignored).
 - `python/` — visualization/analysis scripts (`optresults_handler.py`, `visual.py`,
   `plot_portfolio_*.py`) and the stdlib regression tests under `python/tests/`.
 - `portfolios/` — portfolio JSON configs (e.g. `lshade_si_25_apr_dd.json`).
@@ -94,7 +103,7 @@ block from README after any regeneration.)
 
 ## Key Configuration Files
 
-- `Cargo.toml` (workspace, `[workspace.package] version` = 3.3.1) and per-crate `Cargo.toml`.
+- `Cargo.toml` (workspace, `[workspace.package] version` = 3.4.0) and per-crate `Cargo.toml`.
 - `VERSION` — single source of truth for the version.
 - `portfolios/*.json` — portfolio/optimizer configuration. `exit_results_path` inside each config
   determines the `opt_results/<name>` output directory.
@@ -105,15 +114,19 @@ block from README after any regeneration.)
 
 ```bash
 cargo build --release
-cargo test --workspace           # 111 tests (75 farukon_core + 36 Farukon_2), all green on Windows
+cargo test --workspace           # 201 tests (36 Farukon_2 + 75 farukon_core + 90 farukon_mcp), all green
+cargo test -p farukon_mcp        # 90 active MCP tests (70 unit + 20 integration), 5 ignored
+cargo clippy --workspace --all-targets -- -D warnings   # 0 errors / 0 warnings (gate)
+cargo fmt --all -- --check
+cargo test -p farukon_mcp --test optimizer_lifecycle -- --ignored --nocapture  # real optimizer run
 python python/tests/test_optresults_handler.py            # Python regression tests, stdlib only
 python python/tests/test_plot_portfolio_genetic_results.py
 python python/tests/test_ma_cross_memoization.py          # rustc-gated: needs a --release build
 python python/tests/test_start_sh_platforms.py            # bash + cargo/uname stubs, no real build
-cargo clippy --workspace         # 0 errors / 0 warnings (gate)
 cargo build -p strategy_lib --release   # build the sample strategy cdylib
 cargo run --release -- --config portfolios/lshade_si_25_apr_dd.json
 ./start.sh                       # build strategy_lib + run the portfolio config, platform-aware
+node .kimi-code/farukon-mcp-launcher.js --print-cargo-path   # what the MCP registration runs
 ```
 
 The single CLI argument is `--config <path>` (clap `Args` in `Farukon_2/src/cli.rs`). Config `mode`
@@ -125,14 +138,60 @@ name from `uname -s` (`libstrategy_lib.so` on Linux, `libstrategy_lib.dylib` on 
 throwaway `portfolios/.runtime_<name>.json` next to the committed config (removed on exit), and
 runs that. The committed configs keep the Windows path; nothing is rewritten in place.
 
+### MCP Server (`farukon_mcp`)
+
+A project-local [MCP](https://modelcontextprotocol.io) server that exposes build, test and
+optimizer control over stdio to a connected MCP client. **The global Farukon registration is gone;
+the project launcher is the supported entry point.** Nothing is installed globally: the
+registration lives in this repository and the server runs only on the host of the repository.
+
+- **Registration**: `.kimi-code/mcp.example.json` is the committed template
+  (`"command": "node"`, `"args": [".kimi-code/farukon-mcp-launcher.js"]`, relative `"cwd": "."`);
+  `.kimi-code/mcp.json` is the machine-local copy (absolute `cwd`, gitignored).
+  `farukon_mcp/tests/mcp_example.rs` asserts both carry exactly this one entry and no secret.
+- **Launcher** (`.kimi-code/farukon-mcp-launcher.js`, dependency-free Node): resolves a real
+  `cargo` (the rustup shim is refused by name because it rejects `-p`), builds `farukon_mcp` in
+  release **once** when the binary is missing or older than the workspace sources, then starts it
+  on the inherited stdio. All diagnostics go to stderr; stdout is the protocol. Options:
+  `--print-cargo-path`, `--print-binary-path`, `--help`. Environment inputs:
+  `FARUKON_MCP_BUILD_TIMEOUT_MS` (1000–86400000 ms, default 30 min), `CARGO_TARGET_DIR`,
+  `CARGO`/`CARGO_HOME`/`RUSTUP_HOME`. The build is bounded and owned as a tree
+  (`taskkill /T` on Windows, a POSIX process group elsewhere).
+- **Protocol**: newline-delimited JSON-RPC 2.0 over stdio, one message per line, ≤1 MiB each, no
+  `Content-Length` framing and no batches. Methods: `initialize`, `notifications/initialized`,
+  `ping`, `tools/list`, `tools/call`. Versions `2025-11-25` (newest, version-less fallback),
+  `2025-06-18`, `2025-03-26`, `2024-11-05` are echoed; anything else is `invalid_params`.
+- **Tools — exactly seven, in this order**: `farukon_build` (`cargo build --workspace [--release]`,
+  internal 20-min bound), `farukon_cargo_test` (`cargo test -p <Farukon_2|farukon_core|farukon_mcp|
+  strategy_lib> [--test <existing target>] [-- --ignored]`, `timeout_ms` 1000–600000),
+  `farukon_start` (release `Farukon_2 --config <config>`, `timeout_ms` 1000–3600000),
+  `farukon_stop` (whole process tree, `timeout_ms` 1–120000), `farukon_status` (one run or up to 32
+  tracked), `farukon_results` (list files below `opt_results/`, or a bounded tail of one),
+  `farukon_logs` (bounded, redacted stdout/stderr, `limit` 1–400, `stream`). There is no runtime,
+  web, connector or portfolio-snapshot tool.
+- **Safety boundaries**: closed argument schemas (`additionalProperties: false`; a written `null`
+  is refused, not treated as omission); no environment map, shell string, executable, Cargo flag or
+  output path is accepted; run configs must be a regular `.json` directly under `portfolios/`, ≤1
+  MiB, `common.mode = "Optimize"`, with every referenced path resolving inside the repository and
+  every `exit_results_path` strictly below `opt_results/` (links/junctions resolved, result files
+  canonicalised again before each read); children are owned by a Windows job object or a Unix
+  process group and are never ended by pid; 64 KiB / 400 lines per stream, 32 tracked runs; every
+  outbound string is redacted (`password`/`token`/`secret`/`api_key`/… env values and signed
+  values become `<redacted>`). Tree ownership exists for Windows and Unix only — on a platform with
+  neither, only the direct child is reaped. Verification ran on this Windows/MSVC host; the Unix
+  path compiles through the same code but was not exercised here.
+
 ## Dependencies & Integrations
 
-- Rust workspace: `farukon_core`, `Farukon_2`, `strategy_lib`.
+- Rust workspace: `farukon_core`, `Farukon_2`, `strategy_lib`, `farukon_mcp`.
 - `farukon_core`: `wide, rand, csv, futures, rayon, anyhow, itertools, sysinfo, num_cpus,
   rand_distr, serde_json, chrono, serde`.
 - `Farukon_2`: `clap, csv, wide, rayon, memmap2, bincode, anyhow, libloading, num_cpus,
   serde_json, flatbuffers, farukon_core, chrono, serde, mimalloc`.
 - `strategy_lib`: `anyhow, serde_json, farukon_core, chrono, mimalloc` (crate-type `cdylib`).
+- `farukon_mcp`: `anyhow, chrono, serde, serde_json, tokio` (`rt-multi-thread, macros, io-util,
+  io-std, process, time, sync, signal`). It links `kernel32` directly on Windows for the job
+  object; nothing else is a runtime dependency. The launcher needs Node only.
 - Python scripts read the CSVs produced by the Rust binary (`;`-delimited) using pandas
   (`plot_portfolio_genetic_results.py` is the exception: it parses its CSV with the standard
   `csv` module and needs only matplotlib).
@@ -164,8 +223,10 @@ runs that. The committed configs keep the Windows path; nothing is rewritten in 
   portfolio CSV.
 - `python/optresults_handler.py` has a "compare two CSVs" mode (`-fc/--file_compare`, `-y set_cmp`);
   its Python dependencies (pandas, numpy, matplotlib) are still not declared in any requirements file.
-- No CI. Rust tests are `#[cfg(test)]` modules inside `farukon_core/src` and `Farukon_2/src`;
-  `python/tests/` holds stdlib-runnable regression tests — `optresults_handler.py`,
+- No CI. Rust tests are `#[cfg(test)]` modules inside `farukon_core/src`, `Farukon_2/src` and
+  `farukon_mcp/src`, plus integration tests under `farukon_mcp/tests/` (`launch_path`, `mcp_example`,
+  `not_found_messages`, `optimizer_lifecycle`, `redaction_probe`, `stdio_tools`); `python/tests/`
+  holds stdlib-runnable regression tests — `optresults_handler.py`,
   `plot_portfolio_genetic_results.py`, the plot fixes, the `Strategies/rs/MA_cross.rs`
   memoization contract (with an `rustc` type-check of that exact source, skipped when no
   `target/release` rlib exists) and the `start.sh` platform selection (run against stub
@@ -178,6 +239,6 @@ runs that. The committed configs keep the Windows path; nothing is rewritten in 
   16→64). The only remaining startup warning is `global_data_storage_mode: deep`
   (per-candidate dataset clone — prefer `arc`).
 - Every strategy dll must be built against the current `farukon_core` (the allocator-safe ABI
-  introduced in v3.0.0, still current in v3.3.1). The repo's `Strategies/MA_cross.dylib` is
+  introduced in v3.0.0, still current in v3.4.0). The repo's `Strategies/MA_cross.dylib` is
   pre-v3.0.0 and incompatible; `Strategies/rs/MA_cross.rs` is the source of truth and must be
   rebuilt by hand (nothing in the workspace builds it).

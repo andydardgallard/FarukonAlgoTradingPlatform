@@ -381,7 +381,7 @@ fn check_args(settings: &mut Settings) -> anyhow::Result<()> {
 
     // check portfolio
     {
-        for (_strategy, strategy_settings) in settings.portfolio.iter_mut() {
+        for strategy_settings in settings.portfolio.values_mut() {
             // check portfolio mode: only GridSearch is allowed
             if settings.common.mode == "Portfolio"
                 && !matches!(strategy_settings.optimizer_type, OptimizerType::GridSearch)

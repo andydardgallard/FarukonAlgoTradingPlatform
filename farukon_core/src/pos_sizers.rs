@@ -53,13 +53,7 @@ fn mpr(
 ) -> Option<f64> {
     let mpr = {
         match &strategy_settings.pos_sizer_params.pos_sizer_value {
-            settings::ParamSpec::Discrete(values) => {
-                if let Some(value) = values.first() {
-                    value.as_f64()?
-                } else {
-                    return None;
-                }
-            }
+            settings::ParamSpec::Discrete(values) => values.first()?.as_f64()?,
             settings::ParamSpec::Range { .. } => {
                 return None;
             }
@@ -220,13 +214,7 @@ fn fixed_ratio(
 ) -> Option<f64> {
     let fixed_ratio = {
         match &strategy_settings.pos_sizer_params.pos_sizer_value {
-            settings::ParamSpec::Discrete(values) => {
-                if let Some(value) = values.first() {
-                    value.as_f64()?
-                } else {
-                    return None;
-                }
-            }
+            settings::ParamSpec::Discrete(values) => values.first()?.as_f64()?,
             settings::ParamSpec::Range { .. } => {
                 return None;
             }

@@ -230,7 +230,7 @@ fn validate_vector_lengths(source: &str, lengths: &[(&str, usize)]) -> anyhow::R
 fn resample_data(
     ohlcv_list_soa: &data_engine::ohlcv_soa_generated::OHLCVListSOA<'_>,
     full_index: &farukon_core::index::FullIndex,
-    _symbol_timeline: &std::collections::HashSet<chrono::DateTime<chrono::Utc>>, // Не используем
+    _symbol_timeline: &std::collections::HashSet<chrono::DateTime<chrono::Utc>>, // not used
     resample_timeframe_sec: u64,
     source: &str,
 ) -> anyhow::Result<farukon_core::data_handler::SOAData> {

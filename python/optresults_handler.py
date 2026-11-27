@@ -24,39 +24,39 @@ import matplotlib.pyplot as plt
 def args_parser():
     parser = argparse.ArgumentParser(description="Flags of Command-Line options")
     parser.add_argument(
-        "-f", "--file",                                      # указывающий путь к папке с данными
-        default= '',                                         # Значение по умолчанию
-        required= True,                                      # Необязательный параметр
-        type= str,                                           # Тип строковый
+        "-f", "--file",                                      # path to the folder with data
+        default= '',                                         # Default value
+        required= True,                                      # Optional parameter
+        type= str,                                           # String type
         help= "Path to folder with data"
     )
     parser.add_argument(
         "-x", "--xaxis",                                 
-        default= '',                                         # Значение по умолчанию
-        required= True,                                      # Необязательный параметр
-        type= str,                                           # Тип строковый
+        default= '',                                         # Default value
+        required= True,                                      # Optional parameter
+        type= str,                                           # String type
         help= "Parameter to obtain"
     )
     parser.add_argument(
         "-y", "--yaxis",                                 
-        default= '',                                         # Значение по умолчанию
-        required= True,                                      # Необязательный параметр
-        type= str,                                           # Тип строковый
+        default= '',                                         # Default value
+        required= True,                                      # Optional parameter
+        type= str,                                           # String type
         help= "Parameter to obtain"
     )
     parser.add_argument(
         "-d", "--dimension",                                 
-        default= '',                                         # Значение по умолчанию
-        required= True,                                      # Необязательный параметр
-        type= str,                                           # Тип строковый
+        default= '',                                         # Default value
+        required= True,                                      # Optional parameter
+        type= str,                                           # String type
         choices= ["2D", "3D"],
         help= "Dimension of axsis"
     )
     parser.add_argument(
         "-m", "--mode",                                 
-        default= '',                                         # Значение по умолчанию
-        required= True,                                      # Необязательный параметр
-        type= str,                                           # Тип строковый
+        default= '',                                         # Default value
+        required= True,                                      # Optional parameter
+        type= str,                                           # String type
         choices= ["visual", "select"],
         help= "The mode of handler. Visual = plot graphs. Select = selection of results by mask."
     )

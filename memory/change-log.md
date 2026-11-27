@@ -285,3 +285,34 @@ closed:
     evidence: acceptance criterion 1 MET (verify exit 0), test_plot_script_fixes 17/17 green incl. mutant proofs, rendered PNGs .code-factory/logs/plot_fig_0_1.png / plot_fig_1_2.png showing the 'Log Returns' axis, commit 6a0033dd
   - item: Correlation-matrix plot visual only: stretch and center the figure like the other plots (plot_correlation_matrix in python/plot_portfolio_performance.py)
     evidence: figsize (8,7) -> (14,8) layout-only diff (data/corr computation untouched, reviewer-confirmed), rendered PNG .code-factory/logs/plot_fig_3_4.png stretched and centered, commit 6a0033dd
+
+
+## 2026-11-27 — Project-local optimizer MCP server (run 20261127-768a27b2)
+
+title: Transfer only the local MCP server into reference Farukon
+project: code
+timestamp: 2026-11-27T20:35:00Z
+branch: code-factory/local-mcp-20261127
+commit: v3.4.0
+run_id: 20261127-768a27b2
+task_type: implement
+goal: Add only a project-local optimizer MCP crate, tests, launcher and registration while preserving the reference optimizer and removing global Farukon MCP registration safely.
+changed_files: Cargo.toml, VERSION, AGENTS.md, README.md, USER_MANUAL.md, .kimi-code/farukon-mcp-launcher.js, .kimi-code/mcp.example.json, farukon_mcp/**, plus six owner-approved comment/Clippy-only hygiene files
+created_files: farukon_mcp crate and six integration test files, .kimi-code launcher/template, machine-local ignored .kimi-code/mcp.json
+results: integration=pass regression=pass business=pass review=approve | Acceptance SUCCESS: 3 verify criteria MET and 3 derived, 201 workspace tests + fresh real lifecycle, strict Clippy/fmt clean [verified: .code-factory/state/acceptance.md, logs/test-results.md, logs/optimizer-lifecycle.log]. Real lifecycle obtained nonempty results and stopped a second run; all temporary artifacts were removed and owner fixtures stayed unchanged [verified: logs/optimizer-lifecycle.log]. Final review approve with zero findings [verified: logs/code-review.md final-3]. Global farukon entry removed with backup mcp.json.bak-20261127-768a27b2-632bfee4; unrelated settings and local registration preserved [verified: cleanup_farukon_mcp.py --apply/--verify exit 0]. tmp unchanged across 628 files and target changes confined [verified: transfer_guard.py verify exit 0].
+decisions: exactly seven local optimizer tools; no farukon_rt/farukon_web/connectors/QUIK/Transaq/GitHub transfer [verified: farukon_mcp/Cargo.toml and transfer_guard.py verify]. Protocol-boundary recursive redaction, canonical path confinement, owned process trees and create_new fixture ownership are mandatory safety contracts [verified: final reviewer approve and 90 active MCP tests]. Version 3.4.0 minor validated by reviewer [verified: logs/code-review.md final-3]. version_manager validate's factory-specific README title/footer checks are inapplicable to this target; VERSION and workspace Cargo.toml both equal 3.4.0 [verified: deterministic consistency command exit 0].
+assumptions: Unix process-group and Windows launcher descendant paths have unit coverage but were not exercised on both platforms; no cross-platform behavior is claimed beyond the reviewed implementation [verified: final code review disposition].
+models_used: main=kimi-code/k3.1-pro; supervisor=kimi-code/k3.1-pro; analyzer=kimi-code/k3.1-pro; planner=kimi-code/k3.1-pro; coder=deepseek-flash; tester=deepseek-flash; business_tester=kimi-code/k3.1-pro; reviewer=kimi-code/k3.1-pro; documenter=deepseek-flash
+factory_version: 12.26.1
+
+unfinished:
+  - item: Weekday live capture of the callback channel 34131 (event catalog currently [decompiled])
+    reason: carried — unrelated live-trading follow-up explicitly excluded from this MCP-only task
+    severity: warning
+    follow_up: true
+  - item: Implement DETAILED_ARCH_SPEC.md per .code-factory/review/fix-tasks.yaml (staged rollout §8.3)
+    reason: carried — separate architecture implementation task explicitly excluded from this MCP-only task
+    severity: info
+    follow_up: true
+
+closed: []

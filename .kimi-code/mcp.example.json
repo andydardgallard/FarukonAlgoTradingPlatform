@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "farukon": {
+      "command": "node",
+      "args": [
+        ".kimi-code/farukon-mcp-launcher.js"
+      ],
+      "cwd": "."
+    }
+  }
+}

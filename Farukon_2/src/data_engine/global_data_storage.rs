@@ -61,7 +61,7 @@ impl GlobalDataStore {
         let start = std::time::Instant::now();
         println!(
             "Starting to load and process FlatBuffer SOA files from {}...",
-            &strategy_settings.data.data_path
+            strategy_settings.data.data_path
         );
 
         let resample_timeframe_str = &strategy_settings.data.timeframe;

@@ -161,7 +161,7 @@ impl InstrumentsInfoRegistry {
         let registry: InstrumentsInfoRegistry = serde_json::from_str(&contents)?;
 
         // Validate registry
-        for (_instrument_name, base_info) in registry.0.iter() {
+        for base_info in registry.0.values() {
             for (contract_name, instrument_info) in base_info.iter() {
                 instrument_info.validate(contract_name)?;
             }

@@ -992,8 +992,7 @@ impl GeneticAlgorythm {
         }
         let mean = sum / values.len() as f64;
 
-        let chunks = values.chunks_exact(4);
-        let remainder = chunks.remainder();
+        let (chunks, remainder) = values.as_chunks::<4>();
 
         let mut sum_sq_diffs = [0.0; 4];
         for chunk in chunks {

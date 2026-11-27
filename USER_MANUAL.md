@@ -14,6 +14,7 @@
 10. [Performance & Optimization](#10-performance--optimization)
 11. [Troubleshooting](#11-troubleshooting)
 12. [Glossary](#12-glossary)
+13. [MCP Server (Local Optimizer Control)](#13-mcp-server-local-optimizer-control)
 
 ---
 
@@ -1278,3 +1279,122 @@ benchmarks with exact business-metric parity.
 *   **SIMD:** Single Instruction, Multiple Data - a type of parallel processing that performs the same operation on multiple data points simultaneously.
 *   **Strategy:** The algorithmic logic that determines when to buy, sell, or hold assets.
 *   **Zero-Copy:** A technique where data is accessed directly from its source (e.g., memory-mapped file) without copying it into intermediate buffers.
+
+---
+
+## 13. MCP Server (Local Optimizer Control)
+
+The workspace crate `farukon_mcp` is a [Model Context Protocol](https://modelcontextprotocol.io)
+(MCP) server that lets an MCP client build, test and drive this repository's optimizer over stdio.
+It is project-local: the registration is a checked-in Node launcher inside this repository, nothing
+is installed globally, and the server runs only on the machine that hosts the repository. There is
+no web/HTTP transport, no connector and no network tool — the surface is the local Cargo and the
+local release `Farukon_2` binary.
+
+### 13.1 Registration
+
+| File | Role |
+|---|---|
+| `.kimi-code/mcp.example.json` | Committed template with `"command": "node"`, `"args": [".kimi-code/farukon-mcp-launcher.js"]` and a relative `"cwd": "."`. Use it for a client configuration whose `cwd` resolves against the repository root. |
+| `.kimi-code/mcp.json` | The machine-local registration used on this host (absolute `cwd`); gitignored, so it never travels with the repository. |
+| `.kimi-code/farukon-mcp-launcher.js` | What the registration runs. Dependency-free Node: it resolves a real `cargo` (refusing the rustup shim, which rejects `-p`), builds `farukon_mcp` in release **once** if the binary is missing or older than the workspace sources, and then starts the server on the inherited stdio. Build diagnostics go to stderr only, so a build line can never corrupt the protocol stream on stdout. |
+
+Launcher command line: no argument starts the server; `--print-cargo-path`,
+`--print-binary-path` and `--help` print and exit (an unknown argument exits with code 2).
+Documented environment inputs: `FARUKON_MCP_BUILD_TIMEOUT_MS` (build bound, 1000–86400000 ms,
+default 30 minutes), `CARGO_TARGET_DIR` (build directory), and `CARGO` / `CARGO_HOME` /
+`RUSTUP_HOME` for cargo resolution. The one build is bounded and owned as a process tree, so a
+bound, an interruption or the launcher exiting also ends the `rustc` and linker processes.
+
+### 13.2 Protocol surface
+
+Five methods: `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`.
+Transport: newline-delimited JSON-RPC 2.0, one message per line, at most 1 MiB per message — no
+`Content-Length` framing and no batch form. `initialize` echoes a requested `protocolVersion` that
+this server supports (`2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05`), answers a
+version-less handshake with `2025-11-25`, and refuses an unsupported version with `invalid_params`.
+Unknown methods, unknown `tools/call` parameters and unknown `initialize` parameters are typed
+errors. Errors carry a JSON-RPC code plus a machine-readable sub-code (`PARSE_ERROR`,
+`INVALID_REQUEST`, `METHOD_NOT_FOUND`, `INVALID_PARAMS`, `NOT_FOUND`, `TOOL_FAILED`, and the tool
+sub-codes `SPAWN_FAILED`, `BINARY_MISSING`, `TOO_MANY_RUNS`, `UNKNOWN_TOOL`,
+`RESULTS_UNREADABLE`).
+
+### 13.3 The seven tools
+
+| Tool | Arguments | Behavior |
+|---|---|---|
+| `farukon_build` | `release` (boolean, optional) | `cargo build --workspace [--release]`, internal 20-minute bound. |
+| `farukon_cargo_test` | `crate` (required: `Farukon_2`, `farukon_core`, `farukon_mcp`, `strategy_lib`), `test` (an existing `tests/<id>.rs` target of that crate), `ignored` (boolean), `timeout_ms` 1000–600000 (default 600000) | `cargo test -p <crate> [--test <id>] [-- --ignored]`; the bound ends the child tree. |
+| `farukon_start` | `config` (required), `timeout_ms` 1000–3600000 (default 3600000) | Starts `target/release/Farukon_2 --config <config>` and returns `run_id`, `config`, `executable`, `args`, `started_at`, `timeout_ms`, `results_dirs`, `running`. |
+| `farukon_stop` | `run_id` (required), `timeout_ms` 1–120000 (default 10000) | Ends the run's whole process tree; returns `stopped`, `already_exited`, `exit_code`, `timed_out`, `stop_ms`. A second stop of the same id is `NOT_FOUND`. |
+| `farukon_status` | `run_id` (optional) | One run (running, started_at, elapsed, timeout, timed_out, exit code, result directories) or up to 32 tracked runs with `count`/`total`/`truncated`. |
+| `farukon_results` | `run_id` (required), `file` (optional, relative to a result directory), `limit` 1–400 (default 100) | Lists the run's result files below `opt_results/`, or returns the bounded, redacted tail of one file. |
+| `farukon_logs` | `run_id` (required), `limit` 1–400 (default 100), `stream` = `stdout`/`stderr`/`both` (default `both`) | The bounded, redacted captured output of one run. |
+
+Run ids are server-issued (`run-0`, `run-1`, …) and the tracked-run registry is the only authority:
+an id that was never issued or was already stopped is `NOT_FOUND`. A failing build or test is
+returned as a normal result with `isError: true` and its bounded output, not as an opaque error.
+
+### 13.4 Safety boundaries
+
+*   **Closed arguments.** Every schema sets `additionalProperties: false`; a written-down `null`
+    for a typed field is refused instead of being read as omission (so `"arguments": null` never
+    starts a build or a run); every number is range-checked before use.
+*   **Repository confinement.** The root is the nearest ancestor of the working directory with a
+    `[workspace]` manifest. A run config must be a regular `.json` file **directly under
+    `portfolios/`**, non-empty, at most 1 MiB, with `common.mode` = `"Optimize"`; every referenced
+    path (`common.commission_plans_path`, `common.instrument_info_path`, each `strategy_path`,
+    `data.data_path`) must resolve inside the repository, and every `exit_results_path` must stay
+    strictly below `opt_results/`. Symbolic links and junctions are resolved — including through
+    the longest existing ancestor of a directory the optimizer has not created yet — and result
+    files are canonicalised again immediately before they are listed or read.
+*   **Process ownership, never a pid.** Each child is owned by a Windows job object
+    (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) or by a Unix process group of its own (ended with
+    `killpg`). A bound, `farukon_stop`, the end of stdio, an interrupt, a dropped run or the death
+    of the server ends the whole tree below the child; nothing is ever ended by process id. A child
+    that cannot be given an owner is ended again immediately.
+*   **Bounded capture.** 64 KiB and 400 lines are kept per stream (oldest dropped first, with
+    `truncated` and `total_bytes` reported); a result-file tail reads at most 64 KiB; at most 32
+    runs are tracked — a further `farukon_start` is refused (`TOO_MANY_RUNS`) while all tracked
+    runs are still running, and the oldest finished one is retired to make room.
+*   **No secrets out.** Every string in an outbound frame — tool payloads and envelope errors alike
+    — is scrubbed: environment values whose name looks secret-bearing (`password`, `passwd`,
+    `token`, `secret`, `api_key`, `apikey`, `private_key`; at least 8 bytes) and the value after a
+    `password=…` / `"token": "…"` sign become `<redacted>`. Child environments and stdin are never
+    captured and never inherited.
+*   **Platform scope.** Tree ownership is implemented for Windows (job objects) and Unix (process
+    groups); on a platform with neither, only the direct child is reaped. The verification below
+    ran on the Windows/MSVC host of this repository — the Unix path is the same code but was not
+    exercised here.
+
+### 13.5 Verification
+
+```bash
+cargo test -p farukon_mcp                     # 90 active tests (70 unit + 20 integration), 5 ignored
+cargo test --workspace                        # 201 tests: 36 Farukon_2 + 75 farukon_core + 90 MCP
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+cargo test -p farukon_mcp --test optimizer_lifecycle -- --ignored --nocapture   # real optimizer run
+node .kimi-code/farukon-mcp-launcher.js --print-cargo-path
+node .kimi-code/farukon-mcp-launcher.js --print-binary-path
+```
+
+The integration tests speak JSON-RPC to the registered launch path — `node
+.kimi-code/farukon-mcp-launcher.js`, never `cargo run` — so what they exercise is what a client
+sees. The five ignored tests are the slow or image-moving ones (launcher rebuild, launcher
+build-failure report, the nested-Cargo redaction probe, the redaction probe, and the real optimizer
+lifecycle); run them on demand with `--ignored`.
+
+### 13.6 Troubleshooting the MCP server
+
+*   **The client connects to nothing.** Run `node .kimi-code/farukon-mcp-launcher.js` by hand: the
+    launcher reports the build failure and the cargo command it ran on stderr, and names the binary
+    it expected.
+*   **"no usable cargo was found".** The rustup shim is refused on purpose (it rejects `-p`);
+    install a toolchain or set `CARGO` to a real `cargo.exe`.
+*   **`BINARY_MISSING` from `farukon_start`.** The release optimizer has not been built — call
+    `farukon_build` with `"release": true`, or run `cargo build --release`.
+*   **A run is refused as `INVALID_PARAMS`.** The config failed validation; the message names the
+    offending key (`common.mode`, `exit_results_path`, `data.data_path`, …) and the rule it broke.
+*   **`NOT_FOUND` from `farukon_status`/`farukon_results`/`farukon_logs`/`farukon_stop`.** The run
+    id was never issued, or the run was already stopped and removed from the registry.
