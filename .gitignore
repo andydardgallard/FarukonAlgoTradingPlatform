@@ -1,5 +1,6 @@
 /target
 .DS_Store
+/materials
 TODO's.txt
 /portfolios/Debug_Portfolio.json
 out.csv
