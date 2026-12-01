@@ -72,3 +72,20 @@ __pycache__/
 task.yaml
 start.cmd
 start.sh
+
+# --- Sensitive data, TSLab materials and local-only artifacts (task_S0) ---
+# Factory task definitions of the current run (e.g. task_S0.yaml).
+task*.yaml
+# Machine-local registration and secret material.
+.kimi-code/local.toml
+credentials
+*.secret.json
+# Owner's real materials* trees (TSLab sources, captures, traces) stay untracked.
+materials*/
+# Packet captures, TSLab user traces and reference strategy files.
+captures/
+*.pcap*
+tslab_user_trace.xlsx
+*.fws
+# Local backup of the launcher: kept on disk, never committed.
+/start.sh.bak

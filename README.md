@@ -1,5 +1,5 @@
-# 🚀 Farukon Algo Trading Platform
-<!-- code-factory-version: 3.4.0 -->
+# 🚀 Farukon Algo Trading Platform v3.4.1
+<!-- code-factory-version: 3.4.1 -->
 
 **Ultra-Fast, Low-Latency, Event-Driven Algorithmic Trading Engine**
 
@@ -441,3 +441,5 @@ See provided example in repo.
 
 Defines commission rates per exchange and instrument type.
 See provided example in repo.
+
+Current version: **3.4.1**

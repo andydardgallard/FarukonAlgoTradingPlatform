@@ -213,44 +213,6 @@ unfinished:
     severity: info
     follow_up: true
 
-## 2026-10-31 — Research + spec: real-time trading & web UI architecture (run 20261031-8498ae36)
-
-title: Research TSLab/QUIK architecture and deliver DETAILED_ARCH_SPEC.md for real-time trading + web UI
-project: code
-timestamp: 2026-10-31T22:45:00Z
-commit: 0cddee46 (unchanged — report-only run, no commit)
-run_id: 20261031-8498ae36
-branch: main
-task_type: review
-goal: Research TSLab/QUIK architecture + the failed v3.0.0_tmp attempt and deliver materials/DETAILED_ARCH_SPEC.md (EN + RU reading copy) specifying real-time trading (connectors, scripts, agents, portfolios, schedule manager) and web interfaces for Farukon v3.2.0.
-changed_files: none tracked (report-only) [verified: git status — only pre-existing owner modification of memory/change-log.md; materials/ and skill-base/ are untracked by design]
-created_files: materials/DETAILED_ARCH_SPEC.md (2094 lines EN) + DETAILED_ARCH_SPEC.ru.md (RU reading copy); skill-base/ with 5 skills (tslab_core_source, tslab_api_source, quik_api_source, tslab_user_behavior_trace, historical_artifacts_v3); .code-factory/ run artifacts incl. logs/capture/session2.log (78881 lines) [verified: .code-factory/manifest not needed — no code edits; ls of the paths]
-results: integration=not-run regression=pass business=pass review=request_changes | run acceptance SUCCESS 7/7 verify MET, exit 0 [verified: .code-factory/state/acceptance.md]; LIVE CAPTURE of the TSLab<->QUIK bus on the owner stand via a Python relay: full connect sequence, JSONL envelope {id,cmd,t,data}, cp1251 raw non-ASCII, locale split param_image/comma vs param_value/dot, steady-state getParamEx2Bulk polling, and a NEWER live command set (getPortfolioInfoEx, IsUcpClient, GetClientCodeByTrdAcc, getParamEx2Bulk, custom_*, get_orders) proving the stand runs QuikLua2-style bridge, newer than the decompiled QuikSharp1 [verified: .code-factory/logs/capture-analysis.md + session2.log]; callback channel 34131 established but carried ZERO bytes (closed market, Saturday) — event catalog stays [decompiled], honestly marked [verified: capture-analysis.md §Callback channel]; reviewer iteration 1 request_changes (8 major/4 minor) → rework fixed all 12 → iteration 2 confirmed 11/12, 1 major (circular run_id) fixed post-review by main agent [verified: .code-factory/logs/code-review.md]; follow-up task .code-factory/review/fix-tasks.yaml generated (2 major: weekday callback capture, implement-the-spec; 2 minor) [verified: review_followup_task.py exit 0]
-decisions: deliverable placed in materials/ per the task although materials is gitignored — the doc is the run's report deliverable, not product code [verified: task.yaml description + criterion 1]; English primary + Russian reading copy per owner clarification [verified: AskUserQuestion answer]; capture via zero-install Python TCP relay (34140→34130, 34141→34131) chosen over Wireshark by the owner [verified: AskUserQuestion answer]; document sections written by 3 parallel coder subagents from 4 analyzer digests + capture analysis, assembled by main agent [verified: .code-factory/draft/part-*.md]; verifier commands run with a "cd materials &&" prefix because the task's verify paths are relative to materials/ [verified: .code-factory/state/criteria.json]
-assumptions: relay-based capture is representative of the direct connection (envelope/framing cannot be affected by a byte-forwarding proxy; only timing can) [inferred]; the callback-channel silence is market-closure, not a relay artifact — a weekday capture is the open follow-up [inferred: capture-analysis.md]; model attribution DEGRADED (no CLI session wire for this cwd) recorded as models_warning [verified: model_attribution.py output]
-models_used: main_agent=kimi-code/k3; analyzer=kimi-code/k3.1-pro (4); skill_manager=kimi-code/k3 (5); coder=deepseek-flash (3 writers + 1 rework + 1 translator); reviewer=kimi-code/k3.1-pro (2 iterations)
-factory_version: 12.19.1
-
-unfinished:
-  - item: Returns plot as cumulative LOG returns (np.log(capital / capital.iloc[0]), additive, compounding-free) in python/plot_portfolio_performance.py (main + portfolio overlay) and python/visual.py, with ratio>0 NaN guard and 'Log Returns' axis label
-    reason: carried — unrelated to this run; the uncommitted half-applied edits still sit in the working tree, owner decides finish-or-revert
-    severity: warning
-    follow_up: true
-  - item: Correlation-matrix plot visual only: stretch and center the figure like the other plots (plot_correlation_matrix in python/plot_portfolio_performance.py)
-    reason: carried — unrelated to this run
-    severity: info
-    follow_up: true
-  - item: Weekday live capture of the callback channel 34131 (event catalog currently [decompiled])
-    reason: 2026-10-31 capture ran on a closed market; zero callback bytes observed
-    severity: warning
-    follow_up: true
-  - item: Implement DETAILED_ARCH_SPEC.md per .code-factory/review/fix-tasks.yaml (staged rollout §8.3)
-    reason: this run's boundary was research+spec only; implementation is the follow-up task the owner runs when ready
-    severity: info
-    follow_up: true
-
-closed: []
-
 ## 2026-11-01 — Log-returns plots + correlation-matrix layout + configurable LSHADE stall patience (run 20261101-85052459)
 
 title: Returns plots as cumulative log returns, stretched correlation matrix, lshade_params.stall_patience from config
@@ -312,6 +274,37 @@ unfinished:
     follow_up: true
   - item: Implement DETAILED_ARCH_SPEC.md per .code-factory/review/fix-tasks.yaml (staged rollout §8.3)
     reason: carried — separate architecture implementation task explicitly excluded from this MCP-only task
+    severity: info
+    follow_up: true
+
+closed: []
+
+
+## 2026-12-01 — S0 infrastructure baseline and repository hygiene (run 20261201-1f0ca5b9)
+
+title: Restore Farukon launcher, local MCP registration and repository hygiene
+project: code
+timestamp: 2026-12-01T09:58:00Z
+branch: code-factory/s0-infrastructure-20261201
+commit: v3.4.1
+run_id: 20261201-1f0ca5b9
+task_type: implement
+goal: Repair the three start.sh baseline failures and local MCP configuration while preserving useful factory behavior, excluding sensitive/TSLab artifacts and leaving the freeze list untouched.
+changed_files: start.sh, start_factory.sh, .gitignore, farukon_mcp/tests/mcp_example.rs, farukon_mcp/tests/stdio_tools.rs, AGENTS.md, README.md, VERSION, Cargo.toml; ignored .kimi-code/mcp.json [verified: .code-factory/manifest.json]
+created_files: start_factory.sh [verified: .code-factory/manifest.json and git index mode 100755]
+results: integration=pass regression=pass business=pass review=approve | Acceptance SUCCESS, 3 verify MET + 2 derived [verified: .code-factory/state/acceptance.md]; 201 Rust tests and 42 Python checks green, compileall/Clippy/fmt pass [verified: .code-factory/logs/test-results.md Phase R]; real registered Node MCP farukon_build ok=true exit_code=0 [verified: .code-factory/logs/test-results.md Phase S]; adversarial 19 scenarios, zero breakages [verified: .code-factory/logs/business-adversarial/20261201-1f0ca5b9.json]; final review approve [verified: .code-factory/logs/code-review.md final-3]
+decisions: start.sh restored to Farukon behavior while the pre-run factory launcher is preserved byte-for-byte as executable start_factory.sh [verified: .code-factory/backups/start.sh and git blob 71ce6f32]; local mcp.json preserves Chrome and remains ignored; registration tests validate only the Farukon entry [verified: farukon_mcp/tests/mcp_example.rs and stdio_tools.rs]; patch version 3.4.1 validated by reviewer [verified: .code-factory/logs/code-review.md final-3]; no freeze-list, TSLab, materials or Quik file was modified [verified: .code-factory/logs/test-results.md Phase R and materials snapshot unchanged]
+assumptions: no full portfolio optimization was run because the owner selected sandbox launcher tests plus real MCP build; no materials/TSLab/Quik directories existed at snapshot or verification [verified: .code-factory/state/read-only-materials.json and Phase S]
+models_used: main=kimi-code/k3.1-pro; supervisor=kimi-code/k3.1-pro; analyzer=kimi-code/k3.1-pro; planner=kimi-code/k3.1-pro; coder=deepseek-flash; farukon_expert=deepseek-flash; tester=kimi-code/kimi-for-coding; business_tester=kimi-code/k3.1-pro; reviewer=kimi-code/k3.1-pro; documenter=deepseek-flash
+factory_version: 12.26.1
+
+unfinished:
+  - item: Weekday live capture of the callback channel 34131 (event catalog currently [decompiled])
+    reason: carried — unrelated live-trading follow-up outside this infrastructure task
+    severity: warning
+    follow_up: true
+  - item: Implement DETAILED_ARCH_SPEC.md per .code-factory/review/fix-tasks.yaml (staged rollout §8.3)
+    reason: carried — separate architecture implementation task outside this infrastructure task
     severity: info
     follow_up: true
 
