@@ -1,10 +1,10 @@
-<!-- code-factory-version: 3.4.0 -->
+<!-- code-factory-version: 3.4.1 -->
 # Farukon
 
 ## Project Overview
 
 All factory artifacts and relative paths in this file are rooted at the resolved repository root
-`C:/Users/AndyDar/Desktop/Code/ai-factory/farukon_v3.1.0`; `.code-factory/` lives there. The
+`C:/Users/AndyDar/Desktop/Code/ai-factory/farukon_v3.4.0`; `.code-factory/` lives there. The
 project's long-term `memory/` is the documented deployment-root exception.
 
 Farukon is a trading-strategy optimizer. It runs several optimization algorithms (Grid Search,
@@ -25,7 +25,7 @@ The repository is a Rust workspace plus Python tooling. There is no CI configura
   `num_cpus`, `anyhow`, `itertools`, `sysinfo`, `futures`, `mimalloc` (global allocator, since v3.0.0).
 - **Python 3.12** tooling for visualization: `pandas`, `numpy`, `matplotlib` (not declared in any
   requirements file; a Windows venv is expected at `python/VM`).
-- **Versioning**: `VERSION` is the single source of truth (currently 3.4.0), mirrored into
+- **Versioning**: `VERSION` is the single source of truth (currently 3.4.1), mirrored into
   `[workspace.package] version` in `Cargo.toml`.
 - **Windows/MSVC build note**: `~/.cargo/config.toml` sets `CXXFLAGS`/`CL` to `-utf-8` — required
   because `libmimalloc-sys` emits absolute non-ASCII `#include` paths that cl.exe cannot read
@@ -138,6 +138,10 @@ name from `uname -s` (`libstrategy_lib.so` on Linux, `libstrategy_lib.dylib` on 
 throwaway `portfolios/.runtime_<name>.json` next to the committed config (removed on exit), and
 runs that. The committed configs keep the Windows path; nothing is rewritten in place.
 
+**Two launchers, two jobs** (do not mix them): `./start.sh` is the Farukon launcher — it builds
+`strategy_lib` and runs a portfolio config as described above. `./start_factory.sh` (Windows:
+`start.cmd`) launches the Kimi Code Factory session itself and runs no Farukon code.
+
 ### MCP Server (`farukon_mcp`)
 
 A project-local [MCP](https://modelcontextprotocol.io) server that exposes build, test and
@@ -145,10 +149,14 @@ optimizer control over stdio to a connected MCP client. **The global Farukon reg
 the project launcher is the supported entry point.** Nothing is installed globally: the
 registration lives in this repository and the server runs only on the host of the repository.
 
-- **Registration**: `.kimi-code/mcp.example.json` is the committed template
-  (`"command": "node"`, `"args": [".kimi-code/farukon-mcp-launcher.js"]`, relative `"cwd": "."`);
-  `.kimi-code/mcp.json` is the machine-local copy (absolute `cwd`, gitignored).
-  `farukon_mcp/tests/mcp_example.rs` asserts both carry exactly this one entry and no secret.
+- **Registration**: `.kimi-code/mcp.example.json` is the committed template and carries exactly one
+  entry, `farukon` (`"command": "node"`, `"args": [".kimi-code/farukon-mcp-launcher.js"]`, relative
+  `"cwd": "."`). `.kimi-code/mcp.json` is the machine-local copy (absolute `cwd`, gitignored): it
+  holds the same `farukon` entry **plus** any unrelated client servers registered on this machine
+  (here: Chrome DevTools), and a refresh of the farukon entry must preserve those untouched.
+  `farukon_mcp/tests/mcp_example.rs` asserts the template has exactly this one entry and that the
+  local copy's `farukon` entry is a secret-free pointer at this repository; it constrains no other
+  server in that file.
 - **Launcher** (`.kimi-code/farukon-mcp-launcher.js`, dependency-free Node): resolves a real
   `cargo` (the rustup shim is refused by name because it rejects `-p`), builds `farukon_mcp` in
   release **once** when the binary is missing or older than the workspace sources, then starts it

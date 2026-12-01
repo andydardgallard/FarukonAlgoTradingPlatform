@@ -4,8 +4,10 @@
 //! relative `cwd` placeholder and runs the checked-in Node launcher. The real
 //! registration, `.kimi-code/mcp.json`, is machine-local (it names an absolute
 //! repository path) and gitignored; when it is present this test checks that the
-//! farukon entry points at this repository and that the file carries no other
-//! server and no secret.
+//! farukon entry points at this repository and carries no secret. Other client
+//! servers may live next to it (this machine also registers Chrome DevTools), so
+//! only the farukon entry is constrained — every other entry is left as its own
+//! client owns it.
 
 use std::path::{Path, PathBuf};
 
@@ -88,15 +90,11 @@ fn the_machine_local_registration_names_this_repository_when_present() {
     let servers = local["mcpServers"]
         .as_object()
         .expect("an mcpServers object");
-    assert_eq!(
-        servers.keys().collect::<Vec<_>>(),
-        vec!["farukon"],
-        "the local registration keeps only the farukon server: {servers:?}"
-    );
-
+    // Unrelated client servers may be registered next to farukon; only the farukon
+    // entry is this test's contract.
     let farukon = servers
         .get("farukon")
-        .expect("the local registration keeps the farukon entry");
+        .unwrap_or_else(|| panic!("the local registration keeps the farukon entry: {servers:?}"));
     assert_farukon_shape(farukon);
     let expected = repo_root().to_string_lossy().replace('\\', "/");
     let cwd = farukon["cwd"]

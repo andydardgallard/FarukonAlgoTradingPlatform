@@ -567,7 +567,7 @@ fn a_refused_config_path_is_explained_in_english() {
 }
 
 #[test]
-fn registration_names_only_the_local_farukon_launcher() {
+fn registration_names_the_local_farukon_launcher() {
     let path = repo_root().join(".kimi-code/mcp.json");
     let Ok(text) = std::fs::read_to_string(&path) else {
         // The local registration is machine-local (it names an absolute path) and
@@ -582,15 +582,13 @@ fn registration_names_only_the_local_farukon_launcher() {
     let servers = document["mcpServers"]
         .as_object()
         .expect("an mcpServers object");
-    assert_eq!(
-        servers.keys().collect::<Vec<_>>(),
-        vec!["farukon"],
-        "the local registration carries only the farukon server: {servers:?}"
-    );
 
     // The farukon entry runs the checked-in launcher script with node, from the
-    // repository root. It never names `cargo`, `run` or `-p`.
-    let farukon = servers.get("farukon").expect("the farukon server");
+    // repository root. It never names `cargo`, `run` or `-p`. Unrelated client
+    // servers may sit next to it and are not this test's contract.
+    let farukon = servers.get("farukon").unwrap_or_else(|| {
+        panic!("the local registration carries the farukon server: {servers:?}")
+    });
     assert_eq!(farukon["command"], "node", "{farukon}");
     let args = farukon["args"].as_array().expect("args");
     assert_eq!(
